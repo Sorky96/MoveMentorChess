@@ -57,6 +57,11 @@
   <data name="MainOpeningCoverage" xml:space="preserve"><value>POKRYCIE DEBIUTÓW</value></data>
   <data name="MainCloseApp" xml:space="preserve"><value>ZAMKNIJ APLIKACJĘ</value></data>
   <data name="MainDialogLoadPgnFile" xml:space="preserve"><value>Wczytaj plik PGN</value></data>
+  <data name="MainPgnPasteTooLarge" xml:space="preserve"><value>Wklejony PGN przekracza limit {0:N0} znaków.</value></data>
+  <data name="MainPgnFileTooLarge" xml:space="preserve"><value>Plik PGN przekracza limit {0} MiB.</value></data>
+  <data name="MainPgnPasteImported" xml:space="preserve"><value>Zaimportowano {0} półruchów z PGN.</value></data>
+  <data name="MainPgnNotSaved" xml:space="preserve"><value>Partia jest otwarta, ale import nie został zapisany w bibliotece. Sprawdź dostęp do pamięci lokalnej i spróbuj ponownie.</value></data>
+  <data name="MainPgnParseError" xml:space="preserve"><value>Nie udało się sparsować PGN: {0}</value></data>
   <data name="MainDialogCouldNotReadPgnFile" xml:space="preserve"><value>Nie udało się odczytać pliku PGN.</value></data>
   <data name="MainDialogNoReplayableGames" xml:space="preserve"><value>W wybranym pliku PGN nie znaleziono partii możliwych do odtworzenia.</value></data>
   <data name="MainDialogLoadedGamesEngineUnavailable" xml:space="preserve"><value>Wczytano {0} partii. Silnik analizy jest niedostępny, więc analiza zbiorcza nie może teraz wystartować.</value></data>

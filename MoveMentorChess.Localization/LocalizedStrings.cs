@@ -59,6 +59,11 @@ public static class LocalizedStrings
     public const string MainOpeningCoverage = nameof(MainOpeningCoverage);
     public const string MainCloseApp = nameof(MainCloseApp);
     public const string MainDialogLoadPgnFile = nameof(MainDialogLoadPgnFile);
+    public const string MainPgnPasteTooLarge = nameof(MainPgnPasteTooLarge);
+    public const string MainPgnFileTooLarge = nameof(MainPgnFileTooLarge);
+    public const string MainPgnPasteImported = nameof(MainPgnPasteImported);
+    public const string MainPgnNotSaved = nameof(MainPgnNotSaved);
+    public const string MainPgnParseError = nameof(MainPgnParseError);
     public const string MainDialogCouldNotReadPgnFile = nameof(MainDialogCouldNotReadPgnFile);
     public const string MainDialogNoReplayableGames = nameof(MainDialogNoReplayableGames);
     public const string MainDialogLoadedGamesEngineUnavailable = nameof(MainDialogLoadedGamesEngineUnavailable);

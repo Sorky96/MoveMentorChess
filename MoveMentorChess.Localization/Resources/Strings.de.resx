@@ -145,6 +145,11 @@
   <data name="NarrationBotezLive" xml:space="preserve"><value>BotezLive</value></data>
   <data name="NarrationWittyAlien" xml:space="preserve"><value>Witziger Alien</value></data>
   <data name="MainDialogLoadPgnFile" xml:space="preserve"><value>PGN-Datei laden</value></data>
+  <data name="MainPgnPasteTooLarge" xml:space="preserve"><value>Der eingefügte PGN-Text überschreitet das Limit von {0:N0} Zeichen.</value></data>
+  <data name="MainPgnFileTooLarge" xml:space="preserve"><value>Die PGN-Datei überschreitet das Limit von {0} MiB.</value></data>
+  <data name="MainPgnPasteImported" xml:space="preserve"><value>{0} Halbzüge aus PGN importiert.</value></data>
+  <data name="MainPgnNotSaved" xml:space="preserve"><value>Die Partie ist geöffnet, aber der Import wurde nicht in der Bibliothek gespeichert. Prüfen Sie den lokalen Speicher und versuchen Sie es erneut.</value></data>
+  <data name="MainPgnParseError" xml:space="preserve"><value>PGN konnte nicht geparst werden: {0}</value></data>
   <data name="MainDialogCouldNotReadPgnFile" xml:space="preserve"><value>Die PGN-Datei konnte nicht gelesen werden.</value></data>
   <data name="MainDialogNoReplayableGames" xml:space="preserve"><value>In der ausgewählten PGN-Datei wurden keine abspielbaren Partien gefunden.</value></data>
   <data name="MainDialogLoadedGamesEngineUnavailable" xml:space="preserve"><value>{0} Partien geladen. Die Analyse-Engine ist nicht verfügbar, daher kann die Massenanalyse jetzt nicht starten.</value></data>

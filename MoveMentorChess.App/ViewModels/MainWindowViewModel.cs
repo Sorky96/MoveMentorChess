@@ -9,7 +9,7 @@ using MoveMentorChess.Persistence;
 
 namespace MoveMentorChess.App.ViewModels;
 
-public sealed class MainWindowViewModel : ViewModelBase, IDisposable
+public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
     private static readonly IReadOnlyList<string> AnalysisFilterOptions = ["All", "Blunder", "Mistake", "Inaccuracy"];
     private static readonly IReadOnlyList<PlayerSide> AnalysisSides = [PlayerSide.White, PlayerSide.Black];
@@ -380,68 +380,6 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         RefreshImportedSummary();
         StatusMessage = $"Applied {uci}.";
         RaiseCommandStates();
-    }
-
-    public void ImportPgn(string pgnText)
-    {
-        if (IsBusy || string.IsNullOrWhiteSpace(pgnText))
-        {
-            return;
-        }
-
-        try
-        {
-            ImportedGame parsedGame = PgnGameParser.Parse(pgnText);
-            LoadImportedGameCore(parsedGame);
-            SaveImportedGame(parsedGame);
-            StatusMessage = importedGameReplay.ReplayCount == 0
-                ? "PGN loaded, but no SAN moves were found."
-                : $"Imported {importedGameReplay.ReplayCount} plies from PGN.";
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            StatusMessage = $"Could not parse PGN: {ex.Message}";
-        }
-        finally
-        {
-            RaiseCommandStates();
-        }
-    }
-
-    public PgnFileImportResult ImportPgnGames(PgnBatchParseResult parseResult)
-    {
-        ArgumentNullException.ThrowIfNull(parseResult);
-
-        if (IsBusy)
-        {
-            return new PgnFileImportResult(0, parseResult.Errors.Count, []);
-        }
-
-        int skippedGames = parseResult.Errors.Count;
-        if (parseResult.Games.Count == 0)
-        {
-            StatusMessage = skippedGames == 0
-                ? "PGN file did not contain any games."
-                : $"PGN file did not contain any parsed games. Skipped {skippedGames}.";
-            RaiseCommandStates();
-            return new PgnFileImportResult(0, skippedGames, []);
-        }
-
-        SaveImportedGames(parseResult.Games);
-        if (!importedGameReplay.TryLoadFirstReplayableGame(parseResult.Games, out int replaySkippedGames))
-        {
-            skippedGames += replaySkippedGames;
-            StatusMessage = $"PGN file contained {parseResult.Games.Count} parsed games, but none could be replayed.";
-            RaiseCommandStates();
-            return new PgnFileImportResult(0, skippedGames, []);
-        }
-
-        AfterImportedGameLoaded();
-        skippedGames += replaySkippedGames;
-        StatusMessage = skippedGames == 0
-            ? $"Loaded {parseResult.Games.Count} games from PGN file. Showing the first game."
-            : $"Loaded {parseResult.Games.Count} games from PGN file. Skipped {skippedGames}. Showing the first replayable game.";
-        return new PgnFileImportResult(parseResult.Games.Count, skippedGames, parseResult.Games);
     }
 
     public void LoadImportedGame(ImportedGame game)
@@ -1404,16 +1342,6 @@ public sealed class MainWindowViewModel : ViewModelBase, IDisposable
         AnalyzeImportedGameCommand.RaiseCanExecuteChanged();
         StopImportCommand.RaiseCanExecuteChanged();
         ShowSelectedMistakeOnBoardCommand.RaiseCanExecuteChanged();
-    }
-
-    private void SaveImportedGame(ImportedGame parsedGame)
-    {
-        analysisDataService.SaveImportedGame(parsedGame);
-    }
-
-    private void SaveImportedGames(IReadOnlyList<ImportedGame> games)
-    {
-        analysisDataService.SaveImportedGames(games);
     }
 
     public static string? DetectPrimaryPlayer(IReadOnlyList<ImportedGame> games)

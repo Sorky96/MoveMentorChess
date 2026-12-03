@@ -139,6 +139,11 @@
   <data name="NarrationBotezLive" xml:space="preserve"><value>BotezLive</value></data>
   <data name="NarrationWittyAlien" xml:space="preserve"><value>Alien espirituoso</value></data>
   <data name="MainDialogLoadPgnFile" xml:space="preserve"><value>Carregar arquivo PGN</value></data>
+  <data name="MainPgnPasteTooLarge" xml:space="preserve"><value>O PGN colado excede o limite de {0:N0} caracteres.</value></data>
+  <data name="MainPgnFileTooLarge" xml:space="preserve"><value>O arquivo PGN excede o limite de {0} MiB.</value></data>
+  <data name="MainPgnPasteImported" xml:space="preserve"><value>{0} meios-lances importados do PGN.</value></data>
+  <data name="MainPgnNotSaved" xml:space="preserve"><value>A partida está aberta, mas a importação não foi salva na biblioteca. Verifique o armazenamento local e tente novamente.</value></data>
+  <data name="MainPgnParseError" xml:space="preserve"><value>Não foi possível interpretar o PGN: {0}</value></data>
   <data name="MainDialogCouldNotReadPgnFile" xml:space="preserve"><value>Não foi possível ler o arquivo PGN.</value></data>
   <data name="MainDialogNoReplayableGames" xml:space="preserve"><value>Nenhuma partida reproduzível foi encontrada no arquivo PGN selecionado.</value></data>
   <data name="MainDialogLoadedGamesEngineUnavailable" xml:space="preserve"><value>{0} partidas carregadas. A engine de análise está indisponível, então a análise em lote não pode começar agora.</value></data>

@@ -97,6 +97,10 @@ The analysis window shows the current advice-runtime status and includes a `Test
 
 For the complete English setup guide, see [LOCAL_LLM_SETUP.md](LOCAL_LLM_SETUP.md).
 
+## PGN import limits
+
+Import standard chess games that start from the usual position. Games with custom `SetUp` or `FEN` tags are reported as unsupported and are not saved. File import accepts up to 8 MiB, pasted PGN up to 1,000,000 characters, and each game up to 4,096 half-moves. A batch saves the replayable games and reports how many were skipped. If local storage is unavailable, the first replayable game can still open, but the app warns that the import was not saved.
+
 ## Product flow
 
 The current product loop is:

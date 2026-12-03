@@ -5,10 +5,16 @@ namespace MoveMentorChess.Domain;
 
 public static partial class PgnGameParser
 {
-    [GeneratedRegex(@"^\[(?<key>[A-Za-z0-9_]+)\s+""(?<value>.*)""\]\s*$", RegexOptions.Multiline)]
+    private const int MaxImportedPlies = 4_096;
+
+    [GeneratedRegex("""(?:^|(?<=\]))[ \t\uFEFF]*\[(?<key>[A-Za-z0-9_]+)[ \t]+"(?<value>(?:\\[^\r\n]|[^"\\\r\n])*)"[ \t]*\]""", RegexOptions.Multiline)]
     private static partial Regex HeaderRegex();
 
-    public static ImportedGame Parse(string pgn)
+    public static ImportedGame Parse(string pgn) => ParseCore(pgn, validateForImport: false);
+
+    public static ImportedGame ParseForImport(string pgn) => ParseCore(pgn, validateForImport: true);
+
+    private static ImportedGame ParseCore(string pgn, bool validateForImport)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pgn);
 
@@ -20,7 +26,17 @@ public static partial class PgnGameParser
             headers[key] = value;
         }
 
+        if (validateForImport && (headers.ContainsKey("FEN")
+            || (headers.TryGetValue("SetUp", out string? setup) && !string.Equals(setup, "0", StringComparison.Ordinal))))
+        {
+            throw new NotSupportedException("PGN games with a custom starting position (SetUp/FEN) are not supported.");
+        }
+
         List<string> sanMoves = ChessGame.ParsePgnMoves(pgn);
+        if (validateForImport)
+        {
+            ValidateMoves(sanMoves);
+        }
 
         return new ImportedGame(
             pgn,
@@ -49,9 +65,17 @@ public static partial class PgnGameParser
                 ClassifyTimeControl(GetValue(headers, "TimeControl"))));
     }
 
-    public static PgnBatchParseResult ParseMany(string pgnText)
+    public static PgnBatchParseResult ParseMany(string pgnText) => ParseManyCore(pgnText, validateForImport: false);
+
+    public static PgnBatchParseResult ParseManyForImport(string pgnText) => ParseManyCore(pgnText, validateForImport: true);
+
+    private static PgnBatchParseResult ParseManyCore(string pgnText, bool validateForImport)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(pgnText);
+        ArgumentNullException.ThrowIfNull(pgnText);
+        if (!validateForImport)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(pgnText);
+        }
 
         List<ImportedGame> games = new();
         List<PgnBatchParseError> errors = new();
@@ -68,11 +92,9 @@ public static partial class PgnGameParser
             ordinal++;
             try
             {
-                games.Add(Parse(gameText));
+                games.Add(ParseCore(gameText, validateForImport));
             }
-#pragma warning disable CA1031
-            catch (Exception ex)
-#pragma warning restore CA1031
+            catch (Exception ex) when (ex is FormatException or NotSupportedException)
             {
                 errors.Add(new PgnBatchParseError(ordinal, ex.Message));
             }
@@ -81,29 +103,58 @@ public static partial class PgnGameParser
         return new PgnBatchParseResult(games, errors);
     }
 
+    private static void ValidateMoves(List<string> sanMoves)
+    {
+        if (sanMoves.Count == 0)
+        {
+            throw new FormatException("No moves were found.");
+        }
+
+        if (sanMoves.Count > MaxImportedPlies)
+        {
+            throw new FormatException("The game exceeds the import limit of 4,096 half-moves.");
+        }
+
+        ChessGame game = new();
+        foreach (string san in sanMoves)
+        {
+            try
+            {
+                game.ApplySan(san);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new FormatException(ex.Message, ex);
+            }
+        }
+    }
+
     private static IEnumerable<string> SplitGames(TextReader reader)
     {
         StringBuilder currentGame = new();
         bool sawMoveText = false;
+        bool sawEventHeader = false;
 
         while (reader.ReadLine() is { } line)
         {
             string trimmedStart = line.TrimStart();
             bool isHeaderLine = IsHeaderLine(trimmedStart);
-            bool startsNewGame = isHeaderLine
-                && currentGame.Length > 0
-                && (trimmedStart.StartsWith("[Event ", StringComparison.Ordinal) || sawMoveText);
+            bool isEventHeader = isHeaderLine && HeaderRegex().Matches(trimmedStart)
+                .Any(match => string.Equals(match.Groups["key"].Value, "Event", StringComparison.OrdinalIgnoreCase));
+            bool startsNewGame = isHeaderLine && (sawMoveText || (sawEventHeader && isEventHeader));
 
             if (startsNewGame)
             {
                 yield return currentGame.ToString().Trim();
                 currentGame.Clear();
                 sawMoveText = false;
+                sawEventHeader = false;
             }
 
             currentGame.AppendLine(line);
+            sawEventHeader |= isEventHeader;
 
-            if (!string.IsNullOrWhiteSpace(trimmedStart) && !isHeaderLine)
+            if (!string.IsNullOrWhiteSpace(trimmedStart) && !isHeaderLine && !trimmedStart.StartsWith('%'))
             {
                 sawMoveText = true;
             }

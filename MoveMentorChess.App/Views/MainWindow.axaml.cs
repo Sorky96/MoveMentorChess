@@ -80,7 +80,7 @@ public partial class MainWindow : Window
 
     private async void PgnImportButton_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainWindowViewModel viewModel)
+        if (DataContext is not MainWindowViewModel viewModel || viewModel.IsBusy)
         {
             return;
         }
@@ -89,7 +89,7 @@ public partial class MainWindow : Window
         bool? result = await dialog.ShowDialog<bool?>(this);
         if (result == true && !string.IsNullOrWhiteSpace(dialog.PgnText))
         {
-            viewModel.ImportPgn(dialog.PgnText);
+            await viewModel.ImportPgnAsync(dialog.PgnText);
         }
     }
 
@@ -116,7 +116,7 @@ public partial class MainWindow : Window
 
     private async void LoadPgnFileButton_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainWindowViewModel viewModel)
+        if (DataContext is not MainWindowViewModel viewModel || viewModel.IsBusy)
         {
             return;
         }
@@ -143,53 +143,39 @@ public partial class MainWindow : Window
             return;
         }
 
-        string pgnText;
-        await using (Stream stream = await file.OpenReadAsync())
-        using (StreamReader reader = new(stream))
+        PgnFileImportResult? importResult = await viewModel.ImportPgnFileAsync(async () => await file.OpenReadAsync());
+        if (importResult is null)
         {
-            pgnText = await reader.ReadToEndAsync();
-        }
-
-        PgnBatchParseResult parseResult;
-        try
-        {
-            parseResult = await Task.Run(() => PgnGameParser.ParseMany(pgnText));
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            await ShowInfoDialogAsync(
-                Localizer.Text(LocalizedStrings.MainDialogLoadPgnFile),
-                $"{Localizer.Text(LocalizedStrings.MainDialogCouldNotReadPgnFile)}\n{ex.Message}");
             return;
         }
 
-        PgnFileImportResult importResult = viewModel.ImportPgnGames(parseResult);
-        if (importResult.ImportedGames == 0)
+        string title = Localizer.Text(LocalizedStrings.MainDialogLoadPgnFile);
+        string errorDetails = importResult.FirstError is { Length: > 0 } error ? $"\n{error}" : string.Empty;
+        if (importResult.ImportedGames == 0 || !importResult.Saved)
         {
-            await ShowInfoDialogAsync(
-                Localizer.Text(LocalizedStrings.MainDialogLoadPgnFile),
-                Localizer.Text(LocalizedStrings.MainDialogNoReplayableGames));
-            return;
-        }
-
-        if (!viewModel.HasAnalysisEngine())
-        {
-            await ShowInfoDialogAsync(
-                Localizer.Text(LocalizedStrings.MainDialogLoadPgnFile),
-                Localizer.Format(LocalizedStrings.MainDialogLoadedGamesEngineUnavailable, importResult.ImportedGames));
+            await ShowInfoDialogAsync(title, viewModel.StatusMessage + errorDetails);
             return;
         }
 
         string skippedText = importResult.SkippedGames > 0
             ? $" {Localizer.Format(LocalizedStrings.MainDialogSkippedGames, importResult.SkippedGames)}"
             : string.Empty;
+        if (!viewModel.HasAnalysisEngine())
+        {
+            await ShowInfoDialogAsync(
+                title,
+                Localizer.Format(LocalizedStrings.MainDialogLoadedGamesEngineUnavailable, importResult.ImportedGames)
+                    + skippedText + errorDetails);
+            return;
+        }
+
         string? primaryPlayer = MainWindowViewModel.DetectPrimaryPlayer(importResult.Games);
         string analysisTargetText = string.IsNullOrWhiteSpace(primaryPlayer)
             ? Localizer.Text(LocalizedStrings.MainDialogNoRecurringPlayer)
             : Localizer.Format(LocalizedStrings.MainDialogDetectedPlayer, primaryPlayer);
         bool analyze = await ShowConfirmationDialogAsync(
             Localizer.Text(LocalizedStrings.MainDialogAnalyzeImportedGamesTitle),
-            $"{Localizer.Format(LocalizedStrings.MainDialogLoadedGames, importResult.ImportedGames)}{skippedText}\n\n{analysisTargetText}\n\n{Localizer.Text(LocalizedStrings.MainDialogAnalyzeNow)}",
+            $"{Localizer.Format(LocalizedStrings.MainDialogLoadedGames, importResult.ImportedGames)}{skippedText}{errorDetails}\n\n{analysisTargetText}\n\n{Localizer.Text(LocalizedStrings.MainDialogAnalyzeNow)}",
             Localizer.Text(LocalizedStrings.MainDialogAnalyze),
             Localizer.Text(LocalizedStrings.MainDialogLater));
 

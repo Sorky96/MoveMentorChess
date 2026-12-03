@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MoveMentorChess.Analysis;
 using MoveMentorChess.Opening;
 using MoveMentorChess.Persistence;
@@ -22,39 +23,29 @@ internal sealed class DefaultMainWindowAnalysisDataService : IMainWindowAnalysis
         this.analysisResultCache = analysisResultCache ?? throw new ArgumentNullException(nameof(analysisResultCache));
     }
 
-    public void SaveImportedGame(ImportedGame game)
-    {
-        IAnalysisStore? store = analysisStoreProvider();
-        if (store is null)
-        {
-            return;
-        }
+    public bool TrySaveImportedGame(ImportedGame game)
+        => TrySave(store => store.SaveImportedGame(game));
 
+    public bool TrySaveImportedGames(IReadOnlyList<ImportedGame> games)
+        => games.Count > 0 && TrySave(store => store.SaveImportedGames(games));
+
+    private bool TrySave(Action<IAnalysisStore> save)
+    {
         try
         {
-            store.SaveImportedGame(game);
+            IAnalysisStore? store = analysisStoreProvider();
+            if (store is null)
+            {
+                return false;
+            }
+
+            save(store);
+            return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // Import should still succeed even if local persistence is temporarily unavailable.
-        }
-    }
-
-    public void SaveImportedGames(IReadOnlyList<ImportedGame> games)
-    {
-        IAnalysisStore? store = analysisStoreProvider();
-        if (store is null || games.Count == 0)
-        {
-            return;
-        }
-
-        try
-        {
-            store.SaveImportedGames(games);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // Import should still succeed even if local persistence is temporarily unavailable.
+            Trace.TraceWarning("PGN save failed ({0}).", ex.GetType().Name);
+            return false;
         }
     }
 
