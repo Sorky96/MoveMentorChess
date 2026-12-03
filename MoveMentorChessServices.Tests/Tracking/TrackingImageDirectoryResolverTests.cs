@@ -12,7 +12,7 @@ public sealed class TrackingImageDirectoryResolverTests
     public void Resolve_ReturnsFirstDirectoryWithPieceAssets()
     {
         string root = Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        string baseDirectory = Path.Join(root, "src", "MoveMentorChess.App", "bin", "Debug", "net8.0-windows");
+        string baseDirectory = Path.Join(root, "src", "MoveMentorChess.App", "bin", "Debug", "net10.0-windows");
         string expected = Path.Join(root, "src", "MoveMentorChessServices", "Images");
         List<string> checkedFiles = [];
 

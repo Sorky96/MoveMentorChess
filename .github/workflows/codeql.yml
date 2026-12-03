@@ -28,10 +28,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # pin v7.0.1
 
-      - name: Setup .NET
+      - name: Setup .NET from global.json
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # pin v6.1.0
         with:
-          dotnet-version: "8.0.x"
+          global-json-file: global.json
+
+      - name: Show .NET SDK
+        run: dotnet --info
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@38112626f97ac1fd7acf3df7ebca51f4677c1b38 # pin v4

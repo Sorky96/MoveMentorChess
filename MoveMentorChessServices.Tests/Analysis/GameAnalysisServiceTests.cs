@@ -2409,8 +2409,8 @@ confidence: 0.82
         string[] candidates =
         [
             Path.Combine(AppContext.BaseDirectory, "stockfish.exe"),
-            Path.Combine(Directory.GetCurrentDirectory(), "MoveMentorChessServices", "bin", "Debug", "net8.0-windows", "stockfish.exe"),
-            Path.Combine(Directory.GetCurrentDirectory(), "MoveMentorChessServices.Tests", "bin", "Debug", "net8.0-windows", "stockfish.exe")
+            Path.Combine(Directory.GetCurrentDirectory(), "MoveMentorChessServices", "bin", "Debug", "net10.0-windows", "stockfish.exe"),
+            Path.Combine(Directory.GetCurrentDirectory(), "MoveMentorChessServices.Tests", "bin", "Debug", "net10.0-windows", "stockfish.exe")
         ];
 
         return candidates.FirstOrDefault(File.Exists);

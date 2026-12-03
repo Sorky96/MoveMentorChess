@@ -22,10 +22,18 @@ A chess training app built with Avalonia for manual play, PGN review, engine-ass
 - local LLM advice runtime with heuristic fallback
 - board rotation
 
-## Requirements
+## Install from a release
+
+Download the Windows x64 self-contained ZIP from [GitHub Releases](https://github.com/Sorky96/MoveMentorChess/releases), extract it, and run `MoveMentorChess.App.exe`. No separate .NET runtime is required for a self-contained package.
+
+For analysis, download Stockfish from its official site and select the executable in **Settings**. The app can open and replay PGN files without Stockfish. A local language model is optional.
+
+For maintainers, see the [release checklist](RELEASING.md).
+
+## Development requirements
 
 - Windows
-- .NET 8 SDK
+- .NET 10 SDK (see `global.json`)
 - optional UCI chess engine executable placed next to the app at runtime for analysis
 - optional local `llama.cpp` runtime and GGUF model for richer coaching text
 - piece images from the `Images` folder copied to the output directory
@@ -44,7 +52,7 @@ After downloading:
 
 1. Extract the archive.
 2. Place `stockfish.exe` in the application output directory, for example:
-   `MoveMentorChess.App\bin\Debug\net8.0-windows\`
+   `MoveMentorChess.App\bin\Debug\net10.0-windows\`
 3. If the engine is missing, the app still starts, but analysis and evaluation stay disabled until `stockfish.exe` is available.
 
 ### Runtime executable paths
@@ -78,8 +86,8 @@ Recommended setup:
 
 Supported locations:
 
-- `MoveMentorChess.App\bin\Debug\net8.0-windows\llama-cli.exe`
-- `MoveMentorChess.App\bin\Debug\net8.0-windows\Models\qwen2.5-3b-instruct-q4_k_m.gguf`
+- `MoveMentorChess.App\bin\Debug\net10.0-windows\llama-cli.exe`
+- `MoveMentorChess.App\bin\Debug\net10.0-windows\Models\qwen2.5-3b-instruct-q4_k_m.gguf`
 - `.\llama.cpp\llama-cli.exe`
 - `.\llama.cpp\models\qwen2.5-3b-instruct-q4_k_m.gguf`
 - `.\tools\llama.cpp\llama-cli.exe`
