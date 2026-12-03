@@ -160,6 +160,19 @@ public sealed class MainWindowImportReplayTests
     }
 
     [Fact]
+    public async Task ImportPgn_RejectsUnknownMoveInsteadOfSavingTruncatedGame()
+    {
+        RecordingMainWindowAnalysisDataService dataService = new();
+        MainWindowViewModel viewModel = CreateViewModel(dataService);
+
+        await viewModel.ImportPgnAsync("1. e4 e5 2. Nf9 *");
+
+        Assert.False(viewModel.HasImportedGame);
+        Assert.Contains("Nf9", viewModel.StatusMessage, StringComparison.Ordinal);
+        Assert.Empty(dataService.SavedGames);
+    }
+
+    [Fact]
     public async Task ImportPgnFile_WhenStorageIsUnavailableReportsUnsavedAndKeepsReplay()
     {
         ThrowingAnalysisStore store = new();
