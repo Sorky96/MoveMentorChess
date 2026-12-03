@@ -81,6 +81,16 @@ output file and seed version. Keep the generator commit, parameters, counts,
 and checksums with the result. Compare structure and coverage rather than
 assuming the database bytes will be identical across SQLite versions.
 
+## Run the full month in GitHub Actions
+
+The **Opening seed pilot** workflow runs on Windows independently of any
+local session. It runs on workflow changes pushed to the pilot branch and can
+also be launched manually once the workflow is on the default branch. The
+workflow verifies the corpus hashes and structural checks before uploading
+the generated pilot database, aggregate comparison, and provenance manifest.
+It does not build a release, replace the bundled seed, or upload the raw
+PGN or generator log.
+
 ## Short-pilot result
 
 The generator at commit `47bca444fd7268e1c552db0d42a7e497bc952899` processed
@@ -94,7 +104,8 @@ on Linux for the data-only path; an actual Windows ZIP was not tested.
 | Distinct nonempty ECO codes | 220 | 64 |
 | Deepest half-move | 20 | 9 |
 | File size (bytes) | 71,184,384 | 610,304 |
-| Complete representative lines | 4 of 8 | 7 of 8 |
+| Complete representative lines (any stored edge) | 4 of 8 | 7 of 8 |
+| Complete representative lines (playable edges only) | 4 of 8 | 4 of 8 |
 
 Both files passed SQLite integrity checks, had no dangling edges or tags, and
 contained no saved games or analysis. A local bootstrap probe imported the seed

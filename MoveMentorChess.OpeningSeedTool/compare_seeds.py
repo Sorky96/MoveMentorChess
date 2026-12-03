@@ -20,7 +20,7 @@ LINES = {
 }
 
 
-def line_depth(db, root_ids, moves):
+def line_depth(db, root_ids, moves, playable_only=False):
     nodes = root_ids
     depth = 0
     for move in moves.split():
@@ -29,8 +29,9 @@ def line_depth(db, root_ids, moves):
             for node in nodes
             for (child,) in db.execute(
                 "SELECT to_node_id FROM opening_move_edges "
-                "WHERE from_node_id = ? AND move_uci = ?",
-                (node, move),
+                "WHERE from_node_id = ? AND move_uci = ? "
+                "AND (NOT ? OR is_playable_move = 1)",
+                (node, move, playable_only),
             )
         }
         if not nodes:
@@ -99,6 +100,11 @@ def inspect(path):
             "saved_analysis": db.execute("SELECT count(*) FROM analysis_results").fetchone()[0],
             "sample_lines": {
                 name: {"matched": line_depth(db, {node for node, _ in roots}, line),
+                       "total": len(line.split())}
+                for name, line in LINES.items()
+            },
+            "sample_playable_lines": {
+                name: {"matched": line_depth(db, {node for node, _ in roots}, line, playable_only=True),
                        "total": len(line.split())}
                 for name, line in LINES.items()
             },
