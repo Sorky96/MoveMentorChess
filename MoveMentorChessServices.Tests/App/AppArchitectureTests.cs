@@ -267,6 +267,24 @@ public sealed partial class AppArchitectureTests
     }
 
     [Fact]
+    public void LlamaLifecycleDoesNotEnumerateOperatingSystemProcesses()
+    {
+        string root = FindRepositoryRoot();
+        string[] directories =
+        [
+            Path.Join(root, "MoveMentorChess.App", "Composition"),
+            Path.Join(root, "MoveMentorChess.Analysis", "Services")
+        ];
+        string[] processSweeps = directories
+            .SelectMany(directory => Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
+            .Where(file => ProcessEnumerationRegex().IsMatch(File.ReadAllText(file)))
+            .Select(file => Path.GetRelativePath(root, file))
+            .ToArray();
+
+        Assert.Empty(processSweeps);
+    }
+
+    [Fact]
     public void PlayerProfileServiceStaysConcreteFacadeWithExtractedCollaborators()
     {
         string root = FindRepositoryRoot();
@@ -1355,6 +1373,9 @@ public sealed partial class AppArchitectureTests
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex WhitespaceRegex();
+
+    [GeneratedRegex(@"\bGetProcesses(?:ByName)?\s*\(", RegexOptions.CultureInvariant)]
+    private static partial Regex ProcessEnumerationRegex();
 
     private sealed record PublicTopLevelTypeAllowListEntry(
         string RelativePath,

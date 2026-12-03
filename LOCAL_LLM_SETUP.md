@@ -72,7 +72,11 @@ When `llama-server.exe` is detected:
 2. The server binds to `127.0.0.1` on an automatically chosen free port — **no network exposure**.
 3. The model is loaded into memory **once**.
 4. Each advice request is a fast HTTP POST (`/completion`) — typically under 2 seconds.
-5. The server process is automatically killed when the app exits.
+5. On normal exit, the app stops only the server process it started. Saving settings also stops that server so the new settings take effect the next time it starts.
+
+Starting MoveMentor Chess does not stop any existing `llama.cpp` processes.
+If the app crashes, its server may remain running. If that happens, stop that
+specific process manually, especially before reusing a fixed port.
 
 When only `llama-cli.exe` is available, the app falls back to starting a new process per request (slower, but still functional).
 

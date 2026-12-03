@@ -155,15 +155,7 @@ public sealed class SettingsWorkflowTests
             this.events = events;
         }
 
-        public int CleanupCalls { get; private set; }
-
         public int ShutdownCalls { get; private set; }
-
-        public void CleanupStartupProcesses()
-        {
-            CleanupCalls++;
-            events?.Add("cleanup-startup");
-        }
 
         public void ShutdownLlamaServer()
         {
