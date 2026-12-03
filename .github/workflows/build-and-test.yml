@@ -10,6 +10,7 @@ on:
       - master
       - main
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -25,12 +26,17 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # pin v7.0.1
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # pin v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dotnet-version: "8.0.x"
+          persist-credentials: false
+
+      - name: Setup .NET from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Show .NET SDK
+        run: dotnet --info
 
       - name: Restore dependencies
         run: dotnet restore MoveMentorChess.sln --verbosity minimal
@@ -39,25 +45,54 @@ jobs:
         run: dotnet build MoveMentorChess.sln --configuration Release --no-restore -m:1 --verbosity minimal
 
       - name: Run tests
-        run: dotnet test MoveMentorChess.sln --configuration Release --no-build -m:1 --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./TestResults
-
-      - name: Install ReportGenerator
-        run: dotnet tool install --global dotnet-reportgenerator-globaltool
-
-      - name: Generate Coverage Report
-        run: reportgenerator -reports:"TestResults/**/coverage.cobertura.xml" -targetdir:"TestResults/CoverageReport" -reporttypes:"MarkdownSummary;Html"
-
-      - name: Publish Coverage Summary
         shell: pwsh
         run: |
-          if (Test-Path "TestResults/CoverageReport/Summary.md") {
-            Get-Content "TestResults/CoverageReport/Summary.md" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
-          } else {
-            Write-Error "Coverage summary file not found!"
+          dotnet test MoveMentorChess.sln --configuration Release --no-build -m:1 --verbosity minimal `
+            --logger "trx" --settings .github/code-coverage.runsettings --collect "XPlat Code Coverage" --results-directory TestResults
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $reports = @(Get-ChildItem TestResults -Filter '*.trx' -File -Recurse)
+          $executed = 0
+          foreach ($report in $reports) {
+            [xml] $trx = Get-Content -LiteralPath $report.FullName -Raw
+            $executed += [int] $trx.TestRun.ResultSummary.Counters.executed
+          }
+          if ($executed -le 0) {
+            throw 'No tests ran. At least one executed test is required.'
+          }
+          "Tests executed: $executed" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Generate coverage report
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $coverage = @(Get-ChildItem TestResults -Filter 'coverage.info' -File -Recurse)
+          if ($coverage.Count -eq 0) {
+            Write-Warning 'VSTest did not return a LCOV attachment. Check the test log.'
+            'Coverage report unavailable: no LCOV attachment.' >> $env:GITHUB_STEP_SUMMARY
+            exit 0
           }
 
-      - name: Upload Coverage Artifacts
+          # VSTest can retain the same attachment both next to and inside the TRX directory.
+          $coverage = @($coverage | Group-Object -Property { (Get-FileHash -LiteralPath $_.FullName).Hash } |
+            ForEach-Object { $_.Group[0] })
+          if (-not (Select-String -LiteralPath $coverage.FullName -Pattern '^DA:[0-9]+,[1-9][0-9]*(,|$)' -Quiet)) {
+            Write-Warning 'The LCOV attachments contain no executed lines. Check collector instrumentation.'
+            'Coverage report unavailable: no executed lines in the LCOV attachments.' >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+
+          dotnet tool install dotnet-reportgenerator-globaltool --version 5.6.1 --tool-path "$env:RUNNER_TEMP/report-tools"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $reports = $coverage.FullName -join ';'
+          & "$env:RUNNER_TEMP/report-tools/reportgenerator.exe" "-reports:$reports" "-targetdir:TestResults/CoverageReport" "-reporttypes:MarkdownSummary;Html"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content TestResults/CoverageReport/Summary.md >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload test and coverage results
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: code-coverage-report
-          path: TestResults/CoverageReport/
+          name: test-results-${{ github.run_attempt }}
+          path: TestResults/
+          if-no-files-found: warn

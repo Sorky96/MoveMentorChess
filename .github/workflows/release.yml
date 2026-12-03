@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_mode:
-        description: "Publish mode"
+        description: "Package mode (manual runs only create Actions artifacts)"
         required: true
         default: "self-contained"
         type: choice
@@ -12,16 +12,20 @@ on:
           - self-contained
           - framework-dependent
       version_tag:
-        description: "Version label for the ZIP (e.g. v1.0.0). Leave empty to use the short commit SHA."
+        description: "Optional package label, e.g. v0.1.0-rc.1 (does not create a Git tag)"
         required: false
         default: ""
+        type: string
   push:
     tags:
-      - "v[0-9]*.[0-9]*.[0-9]*"     # stable:     v1.2.3, v10.20.300
-      - "v[0-9]*.[0-9]*.[0-9]*-*"   # pre-release: v1.2.3-beta.1, v0.1.0-rc.2
+      - "v[0-9]*.[0-9]*.[0-9]*"
 
 permissions:
-  contents: write   # needed to create GitHub Releases
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -30,144 +34,133 @@ env:
   RID: win-x64
 
 jobs:
-  publish:
-    name: Publish & package
+  verify:
+    name: Verify the release commit
+    uses: ./.github/workflows/build-and-test.yml
+
+  package:
+    name: Publish and package
+    needs: verify
     runs-on: windows-latest
+    outputs:
+      artifact_name: ${{ steps.version.outputs.artifact_name }}
 
     steps:
-      # ── resolve version label ──────────────────────────────────────────────
-      - name: Resolve version label
+      - name: Checkout the verified commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Resolve version and package mode
         id: version
         shell: pwsh
         env:
           INPUT_VERSION_TAG: ${{ inputs.version_tag }}
-        run: |
-          $rawTag = ($env:INPUT_VERSION_TAG).Trim()
-          if ($rawTag -ne "") {
-            if ($rawTag -notmatch '^[a-zA-Z0-9.\-_]+$') {
-              Write-Error "Invalid characters in version_tag input: $rawTag"
-              exit 1
-            }
-          }
-          if ($env:GITHUB_REF_TYPE -eq "tag") {
-            $label = $env:GITHUB_REF_NAME
-          } elseif ($rawTag -ne "") {
-            $label = $rawTag
-          } else {
-            $label = "sha-$($env:GITHUB_SHA.Substring(0,7))"
-          }
-          echo "label=$label" >> $env:GITHUB_OUTPUT
-          if ($rawTag -ne "") {
-            echo "has_manual_tag=true" >> $env:GITHUB_OUTPUT
-          } else {
-            echo "has_manual_tag=false" >> $env:GITHUB_OUTPUT
-          }
-
-      # ── resolve publish mode ───────────────────────────────────────────────
-      - name: Resolve publish mode
-        id: mode
-        shell: pwsh
-        env:
           INPUT_PUBLISH_MODE: ${{ inputs.publish_mode }}
         run: |
-          $rawMode = ($env:INPUT_PUBLISH_MODE).Trim()
-          if ($rawMode -ne "self-contained" -and $rawMode -ne "framework-dependent") {
-            $rawMode = "self-contained"
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) {
+            throw 'The package checkout does not match the commit verified by CI.'
           }
-          if ($env:GITHUB_REF_TYPE -eq "tag") {
-            $mode = "self-contained"
+
+          $label = ([string] $env:INPUT_VERSION_TAG).Trim()
+          $mode = ([string] $env:INPUT_PUBLISH_MODE).Trim()
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $label = $env:GITHUB_REF_NAME
+            $mode = 'self-contained'
+          }
+          if ($mode -eq '') { $mode = 'self-contained' }
+          if ($mode -cnotin @('self-contained', 'framework-dependent')) {
+            throw 'Invalid publish mode.'
+          }
+
+          if ($label -eq '' -and $env:GITHUB_REF_TYPE -ne 'tag') {
+            $shortSha = $head.Substring(0, 7)
+            $label = "sha-$shortSha"
+            $version = "0.0.0-ci.sha$shortSha"
           } else {
-            $mode = $rawMode
-          }
-          if ($mode -eq "self-contained") {
-            echo "self_contained=true" >> $env:GITHUB_OUTPUT
-            echo "suffix=self-contained" >> $env:GITHUB_OUTPUT
-          } else {
-            echo "self_contained=false" >> $env:GITHUB_OUTPUT
-            echo "suffix=framework-dependent" >> $env:GITHUB_OUTPUT
+            if ($label -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$') {
+              throw 'Use a version label such as v0.1.0 or v0.1.0-rc.1.'
+            }
+            $version = $label.Substring(1)
           }
 
-      # ── checkout & SDK ─────────────────────────────────────────────────────
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # pin v7.0.1
-        with:
-          persist-credentials: false
+          "label=$label" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "mode=$mode" >> $env:GITHUB_OUTPUT
+          "artifact_name=MoveMentorChess-$label-${{ env.RID }}-$mode-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT
 
-      - name: Setup .NET 8
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # pin v6.1.0
+      - name: Setup .NET from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "8.0.x"
-
-      # ── restore & publish ──────────────────────────────────────────────────
-      - name: Restore dependencies
-        run: dotnet restore ${{ env.APP_PROJECT }} --runtime ${{ env.RID }} --verbosity minimal
+          global-json-file: global.json
 
       - name: Publish application
         shell: pwsh
         env:
-          SELF_CONTAINED: ${{ steps.mode.outputs.self_contained }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          PUBLISH_MODE: ${{ steps.version.outputs.mode }}
         run: |
-          $selfContained = $env:SELF_CONTAINED
-          if ($selfContained -ne "true" -and $selfContained -ne "false") {
-            $selfContained = "true"
-          }
-          dotnet publish ${{ env.APP_PROJECT }} `
-            --configuration Release `
-            --runtime ${{ env.RID }} `
-            --self-contained $selfContained `
-            --no-restore `
-            --output publish/app `
-            -p:PublishSingleFile=false `
-            -p:DebugType=none `
-            -p:DebugSymbols=false `
-            --verbosity minimal
+          $selfContained = ($env:PUBLISH_MODE -eq 'self-contained').ToString().ToLowerInvariant()
+          dotnet publish $env:APP_PROJECT --configuration Release --runtime $env:RID `
+            --self-contained $selfContained --output publish/app --verbosity minimal `
+            "-p:Version=$env:APP_VERSION" "-p:SourceRevisionId=$env:GITHUB_SHA" `
+            -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # ── zip ───────────────────────────────────────────────────────────────
-      - name: Create ZIP archive
+      - name: Create ZIP and SHA-256 checksum
         shell: pwsh
         env:
-          VERSION_LABEL: ${{ steps.version.outputs.label }}
-          PUBLISH_SUFFIX: ${{ steps.mode.outputs.suffix }}
+          RELEASE_LABEL: ${{ steps.version.outputs.label }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          PUBLISH_MODE: ${{ steps.version.outputs.mode }}
         run: |
-          $label = $env:VERSION_LABEL
-          $suffix = $env:PUBLISH_SUFFIX
-          if ($label -notmatch '^[a-zA-Z0-9.\-_]+$') {
-            Write-Error "Invalid version label: $label"
-            exit 1
-          }
-          if ($suffix -ne "self-contained" -and $suffix -ne "framework-dependent") {
-            Write-Error "Invalid suffix: $suffix"
-            exit 1
-          }
-          $zipName = "MoveMentorChess-$label-win-x64-$suffix.zip"
-          Compress-Archive -Path publish/app/* -DestinationPath $zipName
-          echo "ZIP_NAME=$zipName" >> $env:GITHUB_ENV
+          ./.github/scripts/New-ReleaseArchive.ps1 -PublishDirectory publish/app `
+            -OutputDirectory dist -Label $env:RELEASE_LABEL -Version $env:APP_VERSION `
+            -Commit $env:GITHUB_SHA -Mode $env:PUBLISH_MODE -LicensePath LICENSE.txt
 
-      # ── upload artifact (always available in Actions UI) ──────────────────
-      - name: Upload build artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # pin v7.0.2
+      - name: Upload release artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ env.ZIP_NAME }}
-          path: ${{ env.ZIP_NAME }}
+          name: ${{ steps.version.outputs.artifact_name }}
+          path: dist/
+          if-no-files-found: error
           retention-days: 30
 
-      # ── create GitHub Release ─────────────────────────────────────────────
-      - name: Create GitHub Release
-        if: github.ref_type == 'tag' || steps.version.outputs.has_manual_tag == 'true'
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # pin v3.0.4
+  draft:
+    name: Create a draft GitHub Release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download the verified package
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          tag_name: ${{ steps.version.outputs.label }}
-          name: "MoveMentorChess ${{ steps.version.outputs.label }}"
-          draft: false
-          prerelease: ${{ contains(steps.version.outputs.label, '-') }}
-          files: ${{ env.ZIP_NAME }}
-          generate_release_notes: true
-          body: |
-            ## Installation
+          name: ${{ needs.package.outputs.artifact_name }}
+          path: dist
 
-            ### Self-contained (no .NET required)
-            Unzip and run `MoveMentorChess.App.exe` — the .NET runtime is bundled.
+      - name: Create draft for the existing Git tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          tag_sha=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+          if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+            echo "The existing tag no longer points to the verified commit." >&2
+            exit 1
+          fi
+          zip="MoveMentorChess-$tag-$RID-self-contained.zip"
+          (cd dist && sha256sum --check "$zip.sha256")
 
-            ### Framework-dependent (requires .NET 8)
-            Install [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0),
-            then unzip and run `MoveMentorChess.App.exe`.
+          args=(--verify-tag --draft --generate-notes --title "MoveMentorChess $tag")
+          if [[ "$tag" == *-* ]]; then args+=(--prerelease); fi
+          notes=$'## Installation\n\nDownload and extract the Windows x64 ZIP, then run `MoveMentorChess.App.exe`. No separate .NET runtime is required. Stockfish must be installed separately for analysis.'
+          printf -v notes '%s\n\nSource commit: `%s`.' "$notes" "$GITHUB_SHA"
+          gh release create "$tag" "dist/$zip" "dist/$zip.sha256" "${args[@]}" --notes "$notes"

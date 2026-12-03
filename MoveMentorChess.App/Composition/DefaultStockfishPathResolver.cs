@@ -34,9 +34,9 @@ public sealed class DefaultStockfishPathResolver : IStockfishPathResolver
         [
             settingsProvider().ExecutablePath ?? string.Empty,
             Path.Join(baseDirectory, "stockfish.exe"),
-            Path.Join(baseDirectory, "..", "..", "..", "..", "MoveMentorChessServices", "bin", "Debug", "net8.0-windows", "stockfish.exe"),
-            Path.Join(baseDirectory, "..", "..", "..", "..", "..", "MoveMentorChessServices", "bin", "Debug", "net8.0-windows", "stockfish.exe"),
-            Path.Join(currentDirectory, "MoveMentorChessServices", "bin", "Debug", "net8.0-windows", "stockfish.exe"),
+            Path.Join(baseDirectory, "..", "..", "..", "..", "MoveMentorChessServices", "bin", "Debug", "net10.0-windows", "stockfish.exe"),
+            Path.Join(baseDirectory, "..", "..", "..", "..", "..", "MoveMentorChessServices", "bin", "Debug", "net10.0-windows", "stockfish.exe"),
+            Path.Join(currentDirectory, "MoveMentorChessServices", "bin", "Debug", "net10.0-windows", "stockfish.exe"),
             Path.Join(currentDirectory, "stockfish.exe")
         ];
 

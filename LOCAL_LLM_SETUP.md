@@ -35,7 +35,7 @@ Option A: next to the app
 
 ```text
 MoveMentorChess/
-  MoveMentorChess.App/bin/Debug/net8.0-windows/
+  MoveMentorChess.App/bin/Debug/net10.0-windows/
     llama-server.exe    (and/or llama-cli.exe)
     Models/
       qwen2.5-3b-instruct-q4_k_m.gguf
