@@ -1,6 +1,10 @@
 namespace MoveMentorChess.App.ViewModels;
 
-public sealed record PgnFileImportResult(
-    int ImportedGames,
+internal sealed record PgnFileImportResult(
+    IReadOnlyList<ImportedGame> Games,
     int SkippedGames,
-    IReadOnlyList<ImportedGame> Games);
+    bool Saved,
+    string? FirstError = null)
+{
+    internal int ImportedGames => Games.Count;
+}

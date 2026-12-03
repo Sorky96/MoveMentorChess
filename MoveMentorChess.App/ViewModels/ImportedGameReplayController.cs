@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using MoveMentorChess.Analysis;
 using MoveMentorChess.Opening;
 
@@ -72,39 +71,6 @@ internal sealed class ImportedGameReplayController : ViewModelBase
 
         SelectedMove = null;
         OnReplayStateChanged();
-    }
-
-    public bool TryLoadFirstReplayableGame(IReadOnlyList<ImportedGame> games, out int skippedGames)
-    {
-        ArgumentNullException.ThrowIfNull(games);
-
-        skippedGames = 0;
-        foreach (ImportedGame game in games)
-        {
-            try
-            {
-                IReadOnlyList<ReplayPly> replay = replayService.Replay(game);
-                if (replay.Count == 0)
-                {
-                    skippedGames++;
-                    continue;
-                }
-
-                ApplyLoadedReplay(game, replay);
-                return true;
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                Trace.TraceWarning(
-                    "ImportedGameReplayController: skipped imported game '{0}' because replay loading failed ({1}: {2})",
-                    GameFingerprint.Compute(game.PgnText),
-                    ex.GetType().Name,
-                    ex.Message);
-                skippedGames++;
-            }
-        }
-
-        return false;
     }
 
     public void ClampCursorToReplayEnd()

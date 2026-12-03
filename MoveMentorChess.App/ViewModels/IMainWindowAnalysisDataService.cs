@@ -5,9 +5,9 @@ namespace MoveMentorChess.App.ViewModels;
 
 internal interface IMainWindowAnalysisDataService
 {
-    void SaveImportedGame(ImportedGame game);
+    bool TrySaveImportedGame(ImportedGame game);
 
-    void SaveImportedGames(IReadOnlyList<ImportedGame> games);
+    bool TrySaveImportedGames(IReadOnlyList<ImportedGame> games);
 
     bool TryLoadImportedGame(string gameFingerprint, out ImportedGame? game);
 

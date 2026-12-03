@@ -140,6 +140,11 @@
   <data name="NarrationBotezLive" xml:space="preserve"><value>BotezLive</value></data>
   <data name="NarrationWittyAlien" xml:space="preserve"><value>幽默外星人</value></data>
   <data name="MainDialogLoadPgnFile" xml:space="preserve"><value>加载 PGN 文件</value></data>
+  <data name="MainPgnPasteTooLarge" xml:space="preserve"><value>粘贴的 PGN 超过 {0:N0} 个字符的限制。</value></data>
+  <data name="MainPgnFileTooLarge" xml:space="preserve"><value>PGN 文件超过 {0} MiB 的限制。</value></data>
+  <data name="MainPgnPasteImported" xml:space="preserve"><value>已从 PGN 导入 {0} 个半回合。</value></data>
+  <data name="MainPgnNotSaved" xml:space="preserve"><value>棋局已打开，但导入内容未保存到棋局库。请检查本地存储是否可用，然后重试。</value></data>
+  <data name="MainPgnParseError" xml:space="preserve"><value>无法解析 PGN：{0}</value></data>
   <data name="MainDialogCouldNotReadPgnFile" xml:space="preserve"><value>无法读取 PGN 文件。</value></data>
   <data name="MainDialogNoReplayableGames" xml:space="preserve"><value>所选 PGN 文件中没有可复盘的对局。</value></data>
   <data name="MainDialogLoadedGamesEngineUnavailable" xml:space="preserve"><value>已加载 {0} 盘棋。分析引擎不可用，因此现在无法开始批量分析。</value></data>

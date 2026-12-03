@@ -64,6 +64,39 @@ public static partial class SanNotation
         return moves;
     }
 
+    // A recognized non-move token returns true with no SAN. The import caller
+    // must distinguish these from unknown tokens so games are not truncated.
+    internal static bool TryReadPgnMainLineToken(ReadOnlySpan<char> token, out string? san)
+    {
+        san = null;
+        if (token is "1-0" or "0-1" or "1/2-1/2" or "*")
+            return true;
+
+        if (token[0] == '$')
+            return token.Length > 1 && token[1..].IndexOfAnyExceptInRange('0', '9') < 0;
+
+        int digitEnd = token.IndexOfAnyExceptInRange('0', '9');
+        if (digitEnd < 0)
+            return true;
+
+        if (token[digitEnd] == '.')
+        {
+            token = token[digitEnd..].TrimStart('.');
+            if (token.IsEmpty)
+                return true;
+        }
+
+        int unannotatedLength = token.Length;
+        while (unannotatedLength > 0 && token[unannotatedLength - 1] is '!' or '?')
+            unannotatedLength--;
+
+        if (token.Length - unannotatedLength > 2 || !SanTokenRegex().IsMatch(token[..unannotatedLength]))
+            return false;
+
+        san = token[..unannotatedLength].ToString();
+        return true;
+    }
+
     public static string NormalizeSan(string san)
     {
         string normalized = san.Trim();

@@ -1,7 +1,10 @@
+using System.IO;
+using System.Text;
 using MoveMentorChess.App.Composition;
 using MoveMentorChess.App.ViewModels;
 using MoveMentorChess.Analysis;
 using MoveMentorChess.Engine;
+using MoveMentorChess.Localization;
 using MoveMentorChess.Opening;
 using MoveMentorChess.Persistence;
 using Xunit;
@@ -34,13 +37,20 @@ public sealed class MainWindowImportReplayTests
 1. d4 d5 2. c4 e6 *
 """;
 
+    private const string CustomPositionPgn = """
+[SetUp "1"] [FEN "4k3/P7/8/8/8/8/8/4K3 w - - 0 1"]
+[Event "Custom position"]
+
+1. a8=Q+ *
+""";
+
     [Fact]
-    public void ImportPgn_LoadsReplayAndSavesGame()
+    public async Task ImportPgn_LoadsReplayAndSavesGame()
     {
         RecordingMainWindowAnalysisDataService dataService = new();
         MainWindowViewModel viewModel = CreateViewModel(dataService);
 
-        viewModel.ImportPgn(FourPlyPgn);
+        await viewModel.ImportPgnAsync(FourPlyPgn);
 
         Assert.True(viewModel.HasImportedGame);
         Assert.Equal(4, viewModel.ImportedMoves.Count);
@@ -51,40 +61,144 @@ public sealed class MainWindowImportReplayTests
     }
 
     [Fact]
-    public void ImportPgnGames_SkipsUnreplayableGamesAndShowsFirstReplayableGame()
+    public async Task ImportPgnFile_SavesOnlyReplayableGamesAndCountsAllRejections()
     {
         RecordingMainWindowAnalysisDataService dataService = new();
         MainWindowViewModel viewModel = CreateViewModel(dataService);
-        ImportedGame zeroPlyGame = CreateZeroPlyGame();
-        ImportedGame invalidGame = CreateInvalidReplayGame();
-        ImportedGame validGame = PgnGameParser.Parse(FourPlyPgn);
-        PgnBatchParseResult parseResult = new(
-            [zeroPlyGame, invalidGame, validGame],
-            [new PgnBatchParseError(3, "Bad SAN")]);
+        string pgn = string.Join("\n\n",
+            """[Event "Empty"]""", FourPlyPgn,
+            """[Event "Illegal"]""" + "\n\n1. e5 *",
+            CustomPositionPgn, QueenPawnPgn);
 
-        PgnFileImportResult result = viewModel.ImportPgnGames(parseResult);
+        PgnFileImportResult? result = await viewModel.ImportPgnFileAsync(() => OpenPgnTextAsync(pgn));
 
-        Assert.Equal(3, result.ImportedGames);
+        Assert.NotNull(result);
+        Assert.Equal(2, result.ImportedGames);
         Assert.Equal(3, result.SkippedGames);
-        Assert.Same(parseResult.Games, result.Games);
+        Assert.True(result.Saved);
+        Assert.Equal(["Alice", "Carol"], result.Games.Select(game => game.WhitePlayer));
         Assert.Equal(4, viewModel.ImportedMoves.Count);
-        Assert.Contains("Skipped 3", viewModel.StatusMessage, StringComparison.Ordinal);
-        Assert.Single(dataService.SavedGameBatches);
-        Assert.Equal(3, dataService.SavedGameBatches[0].Count);
+        Assert.Contains("Alice", viewModel.ImportedGameSummary, StringComparison.Ordinal);
+        Assert.Contains(Localizer.Format(LocalizedStrings.MainDialogSkippedGames, 3), viewModel.StatusMessage, StringComparison.Ordinal);
+        Assert.Equal(result.Games, Assert.Single(dataService.SavedGameBatches));
     }
 
     [Fact]
-    public void ImportPgnGames_ClearsCachedAnalysisWhenBatchLoadsAnotherGame()
+    public async Task ImportPgnFile_WithOnlyInvalidGameDoesNotSaveOrReplaceCurrentGame()
+    {
+        RecordingMainWindowAnalysisDataService dataService = new();
+        MainWindowViewModel viewModel = CreateViewModel(dataService);
+        await viewModel.ImportPgnAsync(FourPlyPgn);
+
+        PgnFileImportResult? result = await viewModel.ImportPgnFileAsync(() => OpenPgnTextAsync(CustomPositionPgn));
+
+        Assert.NotNull(result);
+        Assert.Empty(result.Games);
+        Assert.Equal(1, result.SkippedGames);
+        Assert.Contains("SetUp/FEN", result.FirstError, StringComparison.Ordinal);
+        Assert.Empty(dataService.SavedGameBatches);
+        Assert.Contains("Alice", viewModel.ImportedGameSummary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImportPgnFile_WhenFileCannotOpenReportsFailureAndClearsBusyState()
+    {
+        RecordingMainWindowAnalysisDataService dataService = new();
+        MainWindowViewModel viewModel = CreateViewModel(dataService);
+
+        PgnFileImportResult? result = await viewModel.ImportPgnFileAsync(
+            () => Task.FromException<Stream>(new FileNotFoundException()));
+
+        Assert.NotNull(result);
+        Assert.False(result.Saved);
+        Assert.Empty(result.Games);
+        Assert.Equal(Localizer.Text(LocalizedStrings.MainDialogCouldNotReadPgnFile), viewModel.StatusMessage);
+        Assert.False(viewModel.IsBusy);
+        Assert.Empty(dataService.SavedGameBatches);
+    }
+
+    [Fact]
+    public async Task ImportPgnFile_ReportsReadFailureAfterOpeningStream()
+    {
+        MainWindowViewModel viewModel = CreateViewModel(new RecordingMainWindowAnalysisDataService());
+
+        PgnFileImportResult? result = await viewModel.ImportPgnFileAsync(
+            () => Task.FromResult<Stream>(new FailingReadStream()));
+
+        Assert.NotNull(result);
+        Assert.Empty(result.Games);
+        Assert.Equal(Localizer.Text(LocalizedStrings.MainDialogCouldNotReadPgnFile), viewModel.StatusMessage);
+        Assert.False(viewModel.IsBusy);
+    }
+
+    [Fact]
+    public async Task ImportPgnFile_RejectsOversizeNonSeekableStreamWithoutSaving()
+    {
+        RecordingMainWindowAnalysisDataService dataService = new();
+        MainWindowViewModel viewModel = CreateViewModel(dataService);
+
+        PgnFileImportResult? result = await viewModel.ImportPgnFileAsync(
+            () => Task.FromResult<Stream>(new NonSeekablePgnStream(PgnImportFileReader.MaxBytes + 1)));
+
+        Assert.NotNull(result);
+        Assert.Empty(result.Games);
+        Assert.Equal(Localizer.Format(LocalizedStrings.MainPgnFileTooLarge, PgnImportFileReader.MaxMiB), viewModel.StatusMessage);
+        Assert.Empty(dataService.SavedGameBatches);
+    }
+
+    [Fact]
+    public async Task ImportPgn_RejectsCustomStartingPositionWithoutSaving()
+    {
+        RecordingMainWindowAnalysisDataService dataService = new();
+        MainWindowViewModel viewModel = CreateViewModel(dataService);
+
+        await viewModel.ImportPgnAsync(CustomPositionPgn);
+
+        Assert.False(viewModel.HasImportedGame);
+        Assert.Contains("SetUp/FEN", viewModel.StatusMessage, StringComparison.Ordinal);
+        Assert.Empty(dataService.SavedGames);
+    }
+
+    [Fact]
+    public async Task ImportPgn_RejectsUnknownMoveInsteadOfSavingTruncatedGame()
+    {
+        RecordingMainWindowAnalysisDataService dataService = new();
+        MainWindowViewModel viewModel = CreateViewModel(dataService);
+
+        await viewModel.ImportPgnAsync("1. e4 e5 2. Nf9 *");
+
+        Assert.False(viewModel.HasImportedGame);
+        Assert.Contains("Nf9", viewModel.StatusMessage, StringComparison.Ordinal);
+        Assert.Empty(dataService.SavedGames);
+    }
+
+    [Fact]
+    public async Task ImportPgnFile_WhenStorageIsUnavailableReportsUnsavedAndKeepsReplay()
+    {
+        ThrowingAnalysisStore store = new();
+        DefaultMainWindowAnalysisDataService dataService = new(() => store, new RecordingAnalysisResultCache());
+        MainWindowViewModel viewModel = CreateViewModel(dataService);
+
+        PgnFileImportResult? result = await viewModel.ImportPgnFileAsync(() => OpenPgnTextAsync(FourPlyPgn));
+
+        Assert.NotNull(result);
+        Assert.Equal(1, result.ImportedGames);
+        Assert.False(result.Saved);
+        Assert.Equal(4, viewModel.ImportedMoves.Count);
+        Assert.Equal(Localizer.Text(LocalizedStrings.MainPgnNotSaved), viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task ImportPgnGames_ClearsCachedAnalysisWhenBatchLoadsAnotherGame()
     {
         MainWindowViewModel viewModel = CreateViewModel(new RecordingMainWindowAnalysisDataService());
         ImportedGame firstGame = PgnGameParser.Parse(FourPlyPgn);
-        ImportedGame secondGame = PgnGameParser.Parse(QueenPawnPgn);
-        viewModel.ImportPgn(FourPlyPgn);
+        await viewModel.ImportPgnAsync(FourPlyPgn);
         viewModel.LoadAnalysisResult(CreateAnalysisResultWithBlunder(firstGame));
 
         Assert.Single(viewModel.AnalysisMistakes);
 
-        viewModel.ImportPgnGames(new PgnBatchParseResult([secondGame], []));
+        await viewModel.ImportPgnFileAsync(() => OpenPgnTextAsync(QueenPawnPgn));
         viewModel.SelectedAnalysisFilter = "Blunder";
 
         Assert.Empty(viewModel.AnalysisMistakes);
@@ -92,12 +206,12 @@ public sealed class MainWindowImportReplayTests
     }
 
     [Fact]
-    public void ImportPgn_WhenReplayFailsReportsParseFailureAndDoesNotReplaceState()
+    public async Task ImportPgn_WhenReplayFailsReportsParseFailureAndDoesNotReplaceState()
     {
         RecordingMainWindowAnalysisDataService dataService = new();
         MainWindowViewModel viewModel = CreateViewModel(dataService);
 
-        viewModel.ImportPgn("1. e5 *");
+        await viewModel.ImportPgnAsync("1. e5 *");
 
         Assert.False(viewModel.HasImportedGame);
         Assert.Empty(viewModel.ImportedMoves);
@@ -106,12 +220,12 @@ public sealed class MainWindowImportReplayTests
     }
 
     [Fact]
-    public void ReplayCommandsAdvanceBoardSelectionAndCanExecuteState()
+    public async Task ReplayCommandsAdvanceBoardSelectionAndCanExecuteState()
     {
         MainWindowViewModel viewModel = CreateViewModel(new RecordingMainWindowAnalysisDataService());
         ImportedGame game = PgnGameParser.Parse(FourPlyPgn);
         IReadOnlyList<ReplayPly> replay = new GameReplayService().Replay(game);
-        viewModel.ImportPgn(FourPlyPgn);
+        await viewModel.ImportPgnAsync(FourPlyPgn);
 
         Assert.True(viewModel.ApplyNextImportedMoveCommand.CanExecute(null));
         Assert.False(viewModel.ApplySelectedImportedMoveCommand.CanExecute(null));
@@ -132,12 +246,12 @@ public sealed class MainWindowImportReplayTests
     }
 
     [Fact]
-    public void ApplySelectedImportedMoveProjectsSelectedReplayPlyToBoard()
+    public async Task ApplySelectedImportedMoveProjectsSelectedReplayPlyToBoard()
     {
         MainWindowViewModel viewModel = CreateViewModel(new RecordingMainWindowAnalysisDataService());
         ImportedGame game = PgnGameParser.Parse(FourPlyPgn);
         IReadOnlyList<ReplayPly> replay = new GameReplayService().Replay(game);
-        viewModel.ImportPgn(FourPlyPgn);
+        await viewModel.ImportPgnAsync(FourPlyPgn);
 
         viewModel.SelectedImportedMove = viewModel.ImportedMoves[2];
         viewModel.ApplySelectedImportedMoveCommand.Execute(null);
@@ -148,17 +262,17 @@ public sealed class MainWindowImportReplayTests
     }
 
     [Fact]
-    public void ImportPgn_StillSucceedsWhenProductionPersistenceSaveFails()
+    public async Task ImportPgn_ReportsUnsavedWhenProductionPersistenceSaveFails()
     {
         ThrowingAnalysisStore store = new();
         DefaultMainWindowAnalysisDataService dataService = new(() => store, new RecordingAnalysisResultCache());
         MainWindowViewModel viewModel = CreateViewModel(dataService);
 
-        viewModel.ImportPgn(FourPlyPgn);
+        await viewModel.ImportPgnAsync(FourPlyPgn);
 
         Assert.True(viewModel.HasImportedGame);
         Assert.Equal(4, viewModel.ImportedMoves.Count);
-        Assert.Equal("Imported 4 plies from PGN.", viewModel.StatusMessage);
+        Assert.Equal(Localizer.Text(LocalizedStrings.MainPgnNotSaved), viewModel.StatusMessage);
         Assert.Equal(1, store.SaveImportedGameCallCount);
     }
 
@@ -189,38 +303,19 @@ public sealed class MainWindowImportReplayTests
     private static MainWindowViewModel CreateViewModel(IMainWindowAnalysisDataService dataService)
         => new(new MissingStockfishPathResolver(), dataService);
 
-    private static ImportedGame CreateInvalidReplayGame()
-        => new(
-            PgnText: "1. e5 *",
-            SanMoves: ["e5"],
-            WhitePlayer: "Invalid",
-            BlackPlayer: "Replay",
-            WhiteElo: null,
-            BlackElo: null,
-            DateText: null,
-            Result: "*",
-            Eco: null,
-            Site: null);
+    private static Task<Stream> OpenPgnTextAsync(string pgn)
+        => Task.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(pgn)));
 
-    private static ImportedGame CreateZeroPlyGame()
-        => new(
-            PgnText: """
-[Event "No moves"]
-[White "No"]
-[Black "Moves"]
-[Result "*"]
+    private sealed class NonSeekablePgnStream(int byteCount) : MemoryStream(new byte[byteCount])
+    {
+        public override bool CanSeek => false;
+    }
 
-*
-""",
-            SanMoves: [],
-            WhitePlayer: "No",
-            BlackPlayer: "Moves",
-            WhiteElo: null,
-            BlackElo: null,
-            DateText: null,
-            Result: "*",
-            Eco: null,
-            Site: null);
+    private sealed class FailingReadStream : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => ValueTask.FromException<int>(new IOException("Simulated read failure."));
+    }
 
     private static GameAnalysisResult CreateAnalysisResultWithBlunder(ImportedGame game, PlayerSide side = PlayerSide.White)
     {
@@ -268,14 +363,16 @@ public sealed class MainWindowImportReplayTests
 
         public List<(ImportedGame Game, PlayerSide Side, EngineAnalysisOptions Options, GameAnalysisResult Result)> StoredResults { get; } = [];
 
-        public void SaveImportedGame(ImportedGame game)
+        public bool TrySaveImportedGame(ImportedGame game)
         {
             SavedGames.Add(game);
+            return true;
         }
 
-        public void SaveImportedGames(IReadOnlyList<ImportedGame> games)
+        public bool TrySaveImportedGames(IReadOnlyList<ImportedGame> games)
         {
             SavedGameBatches.Add(games);
+            return true;
         }
 
         public bool TryLoadImportedGame(string gameFingerprint, out ImportedGame? game)

@@ -1,26 +1,63 @@
-using System.Text;
-using System.Text.RegularExpressions;
-
 namespace MoveMentorChess.Domain;
 
-public static partial class PgnGameParser
+public static class PgnGameParser
 {
-    [GeneratedRegex(@"^\[(?<key>[A-Za-z0-9_]+)\s+""(?<value>.*)""\]\s*$", RegexOptions.Multiline)]
-    private static partial Regex HeaderRegex();
+    private const int MaxImportedPlies = 4_096;
 
-    public static ImportedGame Parse(string pgn)
+    public static ImportedGame Parse(string pgn) => ParseCore(pgn, validateForImport: false);
+
+    public static ImportedGame ParseForImport(string pgn) => ParseCore(pgn, validateForImport: true);
+
+    private static ImportedGame ParseCore(string pgn, bool validateForImport)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pgn);
 
         Dictionary<string, string> headers = new(StringComparer.OrdinalIgnoreCase);
-        foreach (Match match in HeaderRegex().Matches(pgn))
+        List<string> sanMoves = new();
+        foreach (PgnTokenizer.Token token in PgnTokenizer.Read(pgn))
         {
-            string key = match.Groups["key"].Value;
-            string value = match.Groups["value"].Value;
-            headers[key] = value;
+            if (token.Tag is { } tag)
+            {
+                string key = tag.Groups["key"].Value;
+                string value = tag.Groups["value"].Value;
+                if (validateForImport && (key.Equals("FEN", StringComparison.OrdinalIgnoreCase)
+                    || (key.Equals("SetUp", StringComparison.OrdinalIgnoreCase) && value != "0")))
+                {
+                    throw new NotSupportedException("PGN games with a custom starting position (SetUp/FEN) are not supported.");
+                }
+
+                headers[key] = value;
+                continue;
+            }
+
+            if (token.Error is { } error)
+            {
+                if (validateForImport)
+                    throw new FormatException(error);
+
+                continue;
+            }
+
+            ReadOnlySpan<char> text = pgn.AsSpan(token.Start, token.Length);
+            if (SanNotation.TryReadPgnMainLineToken(text, out string? san))
+            {
+                if (san is not null)
+                {
+                    if (validateForImport && sanMoves.Count == MaxImportedPlies)
+                        throw new FormatException("The game exceeds the import limit of 4,096 half-moves.");
+
+                    sanMoves.Add(san);
+                }
+            }
+            else if (validateForImport)
+            {
+                string preview = text.Length <= 40 ? text.ToString() : text[..40].ToString() + "...";
+                throw new FormatException($"Unrecognized PGN movetext token: '{preview}'.");
+            }
         }
 
-        List<string> sanMoves = ChessGame.ParsePgnMoves(pgn);
+        if (validateForImport)
+            ValidateMoves(sanMoves);
 
         return new ImportedGame(
             pgn,
@@ -49,16 +86,23 @@ public static partial class PgnGameParser
                 ClassifyTimeControl(GetValue(headers, "TimeControl"))));
     }
 
-    public static PgnBatchParseResult ParseMany(string pgnText)
+    public static PgnBatchParseResult ParseMany(string pgnText) => ParseManyCore(pgnText, validateForImport: false);
+
+    public static PgnBatchParseResult ParseManyForImport(string pgnText) => ParseManyCore(pgnText, validateForImport: true);
+
+    private static PgnBatchParseResult ParseManyCore(string pgnText, bool validateForImport)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(pgnText);
+        ArgumentNullException.ThrowIfNull(pgnText);
+        if (!validateForImport)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(pgnText);
+        }
 
         List<ImportedGame> games = new();
         List<PgnBatchParseError> errors = new();
         int ordinal = 0;
 
-        using StringReader reader = new(pgnText);
-        foreach (string gameText in SplitGames(reader))
+        foreach (string gameText in SplitGames(pgnText))
         {
             if (string.IsNullOrWhiteSpace(gameText))
             {
@@ -68,11 +112,9 @@ public static partial class PgnGameParser
             ordinal++;
             try
             {
-                games.Add(Parse(gameText));
+                games.Add(ParseCore(gameText, validateForImport));
             }
-#pragma warning disable CA1031
-            catch (Exception ex)
-#pragma warning restore CA1031
+            catch (Exception ex) when (ex is FormatException or NotSupportedException)
             {
                 errors.Add(new PgnBatchParseError(ordinal, ex.Message));
             }
@@ -81,44 +123,54 @@ public static partial class PgnGameParser
         return new PgnBatchParseResult(games, errors);
     }
 
-    private static IEnumerable<string> SplitGames(TextReader reader)
+    private static void ValidateMoves(List<string> sanMoves)
     {
-        StringBuilder currentGame = new();
-        bool sawMoveText = false;
-
-        while (reader.ReadLine() is { } line)
+        if (sanMoves.Count == 0)
         {
-            string trimmedStart = line.TrimStart();
-            bool isHeaderLine = IsHeaderLine(trimmedStart);
-            bool startsNewGame = isHeaderLine
-                && currentGame.Length > 0
-                && (trimmedStart.StartsWith("[Event ", StringComparison.Ordinal) || sawMoveText);
-
-            if (startsNewGame)
-            {
-                yield return currentGame.ToString().Trim();
-                currentGame.Clear();
-                sawMoveText = false;
-            }
-
-            currentGame.AppendLine(line);
-
-            if (!string.IsNullOrWhiteSpace(trimmedStart) && !isHeaderLine)
-            {
-                sawMoveText = true;
-            }
+            throw new FormatException("No moves were found.");
         }
 
-        if (currentGame.Length > 0)
+        ChessGame game = new();
+        foreach (string san in sanMoves)
         {
-            yield return currentGame.ToString().Trim();
+            try
+            {
+                game.ApplySan(san);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new FormatException(ex.Message, ex);
+            }
         }
     }
 
-    private static bool IsHeaderLine(string trimmedLine)
+    private static IEnumerable<string> SplitGames(string pgn)
     {
-        return trimmedLine.StartsWith('[')
-            && trimmedLine.EndsWith(']');
+        int gameStart = 0;
+        bool sawMoveText = false;
+        bool sawEventHeader = false;
+        foreach (PgnTokenizer.Token token in PgnTokenizer.Read(pgn))
+        {
+            if (token.Tag is not { } tag)
+            {
+                sawMoveText = true;
+                continue;
+            }
+
+            bool isEventHeader = tag.Groups["key"].Value.Equals("Event", StringComparison.OrdinalIgnoreCase);
+            if (sawMoveText || (sawEventHeader && isEventHeader))
+            {
+                yield return pgn[gameStart..token.Start].Trim();
+                gameStart = token.Start;
+                sawMoveText = false;
+                sawEventHeader = false;
+            }
+
+            sawEventHeader |= isEventHeader;
+        }
+
+        if (gameStart < pgn.Length)
+            yield return pgn[gameStart..].Trim();
     }
 
     private static string? GetValue(Dictionary<string, string> headers, string key)
