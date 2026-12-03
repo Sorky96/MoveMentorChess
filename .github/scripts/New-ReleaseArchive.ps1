@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory)] [string] $Version,
     [Parameter(Mandatory)] [ValidatePattern('^[0-9a-f]{40}$')] [string] $Commit,
     [Parameter(Mandatory)] [ValidateSet('self-contained', 'framework-dependent')] [string] $Mode,
-    [Parameter(Mandatory)] [string] $LicensePath
+    [Parameter(Mandatory)] [string] $LicensePath,
+    [Parameter(Mandatory)] [string] $NuGetPackageDirectory
 )
 $ErrorActionPreference = 'Stop'
 
@@ -17,9 +18,11 @@ if ($Label -cnotmatch '^[a-zA-Z0-9.-]+$' -or $Version -cnotmatch '^[a-zA-Z0-9.-]
 $required = @(
     'MoveMentorChess.App.exe',
     'MoveMentorChess.App.runtimeconfig.json',
+    'MoveMentorChess.App.deps.json',
     'OpeningSeed/opening-seed.db',
     'Images/wK.png',
-    'Images/bK.png'
+    'Images/bK.png',
+    'tessdata/eng.traineddata'
 )
 if ($Mode -eq 'self-contained') {
     $required += 'hostfxr.dll', 'coreclr.dll'
@@ -30,6 +33,16 @@ foreach ($relativePath in $required) {
         throw "Missing or empty publish output: $relativePath"
     }
 }
+
+# Keep the OCR attribution tied to the exact model verified against upstream.
+$model = Join-Path $PublishDirectory 'tessdata/eng.traineddata'
+$modelHash = (Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash
+if ($modelHash -ine '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2') {
+    throw 'The packaged OCR model does not match the model in THIRD-PARTY-NOTICES.md.'
+}
+
+& (Join-Path $PSScriptRoot 'Copy-ReleaseNotices.ps1') -PublishDirectory $PublishDirectory `
+    -NuGetPackageDirectory $NuGetPackageDirectory -Mode $Mode
 
 Copy-Item -LiteralPath $LicensePath -Destination (Join-Path $PublishDirectory 'LICENSE.txt')
 [ordered] @{
