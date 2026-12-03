@@ -19,7 +19,9 @@ Windows x64 is the supported release target for this workflow. Use a self-contai
 - Start the extracted EXE as a standard user on a clean Windows x64 machine without the .NET SDK, Visual Studio, Stockfish or llama.cpp. Verify the app starts, the board and opening seed load, and the missing-engine state is clear.
 - Configure an official Stockfish binary through Settings. Import a PGN, replay it, run an analysis, save, restart, and reopen those results. Check Opening Trainer and the Polish and English UI.
 - Check an upgrade from the previous public version using a backup of its `%LOCALAPPDATA%\MoveMentorChessServices` directory. Confirm imported games, settings, and training history survive and document any intended analysis cache reset.
-- Verify that the release notes list supported Windows versions, explain Stockfish setup, and link to issue reporting. Review the project license and third-party notices for all included dependencies and assets. Do not publish if redistribution terms are unclear.
+- Verify that the release notes list supported Windows versions, explain Stockfish setup, and link to issue reporting.
+- Inspect the ZIP for `LICENSE.txt`, `THIRD-PARTY-NOTICES.md`, and `LICENSES/`. Compare the included notices with the resolved packages in `MoveMentorChess.App.deps.json`: revisit the notices when dependencies or assets change. A successful package build checks that notices are present, not that redistribution is cleared.
+- Resolve every open item in [the third-party notices](THIRD-PARTY-NOTICES.md), including the opening seed, the tracking images, and the project copyright line. Do not publish while any redistributed component has unclear terms.
 - Once the checklist is complete, publish the draft manually on GitHub.
 
 ## Read the workflow results

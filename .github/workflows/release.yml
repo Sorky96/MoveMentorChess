@@ -86,6 +86,7 @@ jobs:
             $version = $label.Substring(1)
           }
 
+          "NUGET_PACKAGES=$(Join-Path $env:RUNNER_TEMP 'move-mentor-release-packages')" >> $env:GITHUB_ENV
           "label=$label" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
           "mode=$mode" >> $env:GITHUB_OUTPUT
@@ -118,7 +119,8 @@ jobs:
         run: |
           ./.github/scripts/New-ReleaseArchive.ps1 -PublishDirectory publish/app `
             -OutputDirectory dist -Label $env:RELEASE_LABEL -Version $env:APP_VERSION `
-            -Commit $env:GITHUB_SHA -Mode $env:PUBLISH_MODE -LicensePath LICENSE.txt
+            -Commit $env:GITHUB_SHA -Mode $env:PUBLISH_MODE -LicensePath LICENSE.txt `
+            -NuGetPackageDirectory $env:NUGET_PACKAGES
 
       - name: Upload release artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
