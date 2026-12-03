@@ -17,7 +17,7 @@ if ($noticeIndex.Length -eq 0) {
 }
 Copy-Item -LiteralPath $noticeIndex.FullName -Destination $PublishDirectory
 New-Item -ItemType Directory -Force -Path $destination | Out-Null
-$staticLicenses = 'Apache-2.0.txt', 'Avalonia.txt', 'Inter-OFL.txt', 'Leptonica.txt', 'MicroCom.txt', 'Tmds.DBus.txt'
+$staticLicenses = 'Apache-2.0.txt', 'Avalonia.txt', 'Inter-OFL.txt', 'InteropDotNet.txt', 'Leptonica.txt', 'MicroCom.txt', 'Tmds.DBus.txt'
 foreach ($file in $staticLicenses) {
     $notice = Get-Item -LiteralPath (Join-Path $repository 'LICENSES' $file)
     if ($notice.Length -eq 0) {

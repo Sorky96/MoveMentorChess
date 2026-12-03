@@ -27,6 +27,10 @@ versions are listed in `MoveMentorChess.App.deps.json` in the same archive.
   and the English language model use the [Apache License 2.0](LICENSES/Apache-2.0.txt).
   The [wrapper license](https://github.com/charlesw/tesseract/blob/2c993543f7fa66576a8890a6c4ab053c4598aaed/LICENSE.txt)
   has the same text.
+- The Tesseract wrapper also incorporates **InteropDotNet** by Andrey Akinshin.
+  See the [MIT notice](LICENSES/InteropDotNet.txt), its
+  [upstream text](https://github.com/AndreyAkinshin/InteropDotNet/blob/06e625b1bb0b7fd56fd58b9bb8d6d633cfd6eaf4/LICENSE.md),
+  and the [vendored source](https://github.com/charlesw/tesseract/blob/2c993543f7fa66576a8890a6c4ab053c4598aaed/src/Tesseract/Internal/InteropDotNet/LibraryLoader.cs).
 - The package contains `tessdata/eng.traineddata`, an unmodified
   [tessdata_fast English model](https://github.com/tesseract-ocr/tessdata_fast/blob/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata)
   from revision `87416418657359cb625c412a48b6e1d6d41c29bd`. Its
