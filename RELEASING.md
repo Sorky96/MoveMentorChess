@@ -24,4 +24,4 @@ Windows x64 is the supported release target for this workflow. Use a self-contai
 
 ## Read the workflow results
 
-The test job requires at least one executed test and uploads raw TRX and Cobertura results when available. Coverage rendering is diagnostic: a missing attachment or a reporting failure does not invalidate a passing test run. Review the test and coverage logs separately before publishing.
+The test job requires at least one executed test and uploads raw TRX and LCOV results when available. Coverage rendering is diagnostic: a missing attachment or a reporting failure does not invalidate a passing test run. Review the test and coverage logs separately before publishing.

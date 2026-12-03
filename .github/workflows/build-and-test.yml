@@ -48,7 +48,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet test MoveMentorChess.sln --configuration Release --no-build -m:1 --verbosity minimal `
-            --logger "trx" --settings .github/code-coverage.runsettings --collect "Code Coverage" --results-directory TestResults
+            --logger "trx" --settings .github/code-coverage.runsettings --collect "XPlat Code Coverage" --results-directory TestResults
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $reports = @(Get-ChildItem TestResults -Filter '*.trx' -File -Recurse)
@@ -66,10 +66,19 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          $coverage = @(Get-ChildItem TestResults -Filter '*.cobertura.xml' -File -Recurse)
+          $coverage = @(Get-ChildItem TestResults -Filter 'coverage.info' -File -Recurse)
           if ($coverage.Count -eq 0) {
-            Write-Warning 'VSTest did not return a Cobertura attachment. Check the test log.'
-            'Coverage report unavailable: no Cobertura attachment.' >> $env:GITHUB_STEP_SUMMARY
+            Write-Warning 'VSTest did not return a LCOV attachment. Check the test log.'
+            'Coverage report unavailable: no LCOV attachment.' >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+
+          # VSTest can retain the same attachment both next to and inside the TRX directory.
+          $coverage = @($coverage | Group-Object -Property { (Get-FileHash -LiteralPath $_.FullName).Hash } |
+            ForEach-Object { $_.Group[0] })
+          if (-not (Select-String -LiteralPath $coverage.FullName -Pattern '^DA:[0-9]+,[1-9][0-9]*(,|$)' -Quiet)) {
+            Write-Warning 'The LCOV attachments contain no executed lines. Check collector instrumentation.'
+            'Coverage report unavailable: no executed lines in the LCOV attachments.' >> $env:GITHUB_STEP_SUMMARY
             exit 0
           }
 
