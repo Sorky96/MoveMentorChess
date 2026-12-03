@@ -16,7 +16,6 @@ internal static class AppCompositionRoot
         ArgumentNullException.ThrowIfNull(desktop);
 
         Localizer.UseApplicationCulture(SettingsWorkflow.Value.Load().ApplicationSettings.CultureName);
-        RuntimeLifecycle.Value.CleanupStartupProcesses();
         desktop.Exit += (_, _) => RuntimeLifecycle.Value.ShutdownLlamaServer();
         desktop.MainWindow = CreateMainWindow();
     }
