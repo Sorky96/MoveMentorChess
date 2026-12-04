@@ -5,7 +5,7 @@ public sealed class OpeningTreePostProcessor
     private const int MaxPlayableMovesPerPosition = 3;
     private const double PlayableShareThreshold = 0.10;
 
-    public OpeningTreeBuildResult Process(OpeningTreeBuildResult tree)
+    public OpeningTreeBuildResult Process(OpeningTreeBuildResult tree, IReadOnlySet<Guid>? protectedEdgeIds = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
 
@@ -27,7 +27,9 @@ public sealed class OpeningTreePostProcessor
                 edge.RankWithinPosition = rank;
                 edge.IsMainMove = rank == 1;
                 edge.IsPlayableMove = edge.OccurrenceCount > 1
-                    && (rank <= MaxPlayableMovesPerPosition || share >= PlayableShareThreshold);
+                    && (rank <= MaxPlayableMovesPerPosition
+                        || share >= PlayableShareThreshold
+                        || protectedEdgeIds?.Contains(edge.Id) == true);
             }
         }
 
