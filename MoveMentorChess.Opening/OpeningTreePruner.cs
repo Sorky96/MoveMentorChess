@@ -48,13 +48,8 @@ public sealed class OpeningTreePruner
             // Explicit training routes supplement rather than consume the statistical quota.
             if (protectedEdgeIds is not null)
             {
-                foreach (OpeningMoveEdge edge in rankedEdges)
-                {
-                    if (protectedEdgeIds.Contains(edge.Id) && !keptEdges.Contains(edge))
-                    {
-                        keptEdges.Add(edge);
-                    }
-                }
+                keptEdges.AddRange(rankedEdges.Where(edge =>
+                    protectedEdgeIds.Contains(edge.Id) && !keptEdges.Contains(edge)));
             }
 
             if (keptEdges.Count > 0)
