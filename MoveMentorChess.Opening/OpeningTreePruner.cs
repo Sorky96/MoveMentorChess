@@ -4,7 +4,8 @@ public sealed class OpeningTreePruner
 {
     public OpeningTreeBuildResult Prune(
         OpeningTreeBuildResult tree,
-        OpeningTreePruningOptions options)
+        OpeningTreePruningOptions options,
+        IReadOnlySet<Guid>? protectedEdgeIds = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(options);
@@ -43,6 +44,18 @@ public sealed class OpeningTreePruner
                 .Where((edge, index) => ShouldKeepEdge(edge, fromNode, index + 1, options))
                 .Take(options.MaxMovesPerPosition)
                 .ToList();
+
+            // Explicit training routes supplement rather than consume the statistical quota.
+            if (protectedEdgeIds is not null)
+            {
+                foreach (OpeningMoveEdge edge in rankedEdges)
+                {
+                    if (protectedEdgeIds.Contains(edge.Id) && !keptEdges.Contains(edge))
+                    {
+                        keptEdges.Add(edge);
+                    }
+                }
+            }
 
             if (keptEdges.Count > 0)
             {

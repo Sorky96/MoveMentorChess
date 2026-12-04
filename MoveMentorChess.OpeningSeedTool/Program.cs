@@ -16,6 +16,10 @@ internal static class Program
             Console.WriteLine($"Seed version: {seedVersion}");
             Console.WriteLine($"Feed profile: {parsed.FeedProfile}");
 
+            Dictionary<string, string>? supportedLines = parsed.SupportedLinesPath is null
+                ? null
+                : SupportedOpeningLines.Load(parsed.SupportedLinesPath);
+
             NullAnalysisStore scratchStore = new();
             OpeningPgnImportService importService = new(scratchStore, retainParsedGames: false, persistImportedGames: false);
             OpeningPgnImportResult result = !string.IsNullOrWhiteSpace(parsed.InputFolder)
@@ -30,8 +34,11 @@ internal static class Program
                     parsed.MaxMovesPerPosition,
                     parsed.MinMoveShare,
                     parsed.AlwaysKeepMainMove);
-                seedTree = new OpeningTreePruner().Prune(result.Tree, pruningOptions);
-                seedTree = new OpeningTreePostProcessor().Process(seedTree);
+                HashSet<Guid>? protectedEdgeIds = supportedLines is null
+                    ? null
+                    : SupportedOpeningLines.Resolve(result.Tree, supportedLines);
+                seedTree = new OpeningTreePruner().Prune(result.Tree, pruningOptions, protectedEdgeIds);
+                seedTree = new OpeningTreePostProcessor().Process(seedTree, protectedEdgeIds);
             }
 
             string? outputDirectory = Path.GetDirectoryName(Path.GetFullPath(parsed.OutputSeedPath));
@@ -85,6 +92,7 @@ internal static class Program
         int MaxFullMoves,
         string? SeedVersion,
         string FeedProfile,
+        string? SupportedLinesPath,
         int MinDistinctGames,
         int MaxMovesPerPosition,
         double MinMoveShare,
@@ -112,6 +120,14 @@ internal static class Program
                 throw new InvalidOperationException("--feed-profile must be either 'production' or 'full'.");
             }
 
+            string? supportedLinesPath = GetArgumentValue(args, "--supported-lines");
+            if (Array.Exists(args, arg => arg.Equals("--supported-lines", StringComparison.OrdinalIgnoreCase))
+                && (string.IsNullOrWhiteSpace(supportedLinesPath)
+                    || !feedProfile.Equals("production", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException("--supported-lines requires a JSON file and the production feed profile.");
+            }
+
             OpeningTreePruningOptions defaults = OpeningTreePruningOptions.ProductionDefault;
             int minDistinctGames = int.TryParse(GetArgumentValue(args, "--min-distinct-games"), out int parsedMinDistinctGames)
                 ? Math.Max(1, parsedMinDistinctGames)
@@ -134,6 +150,7 @@ internal static class Program
                 maxFullMoves,
                 seedVersion,
                 feedProfile,
+                supportedLinesPath,
                 minDistinctGames,
                 maxMovesPerPosition,
                 minMoveShare,

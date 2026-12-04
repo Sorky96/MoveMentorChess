@@ -86,10 +86,22 @@ assuming the database bytes will be identical across SQLite versions.
 The **Opening seed pilot** workflow runs on Windows independently of any
 local session. It runs on workflow changes pushed to the pilot branch and can
 also be launched manually once the workflow is on the default branch. The
-workflow verifies the corpus hashes and structural checks before uploading
+workflow verifies the corpus hashes, structural checks, and all eight
+representative playable routes before uploading
 the generated pilot database, aggregate comparison, and provenance manifest.
 It does not build a release, replace the bundled seed, or upload the raw
 PGN or generator log.
+
+The full-month workflow opts into
+[`lichess-pilot-supported-lines.json`](lichess-pilot-supported-lines.json)
+with `--supported-lines`. It keeps the observed moves along the Caro-Kann,
+English, and Reti routes even when the ordinary pruning rules would drop a
+move, and marks them playable without changing their counts or
+frequency-based ordering. These edges do not displace normally retained
+moves. The tool rejects a route unless each move was observed in at least
+two distinct games at the corresponding position. It does not invent moves
+or add synthetic observations. The standard profile is unchanged when this
+option is omitted.
 
 ## Short-pilot result
 

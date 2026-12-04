@@ -128,13 +128,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--require-all-playable", action="store_true",
+                        help="fail if any representative route is not fully playable in the candidate")
     args = parser.parse_args()
     try:
         baseline, candidate = inspect(args.baseline), inspect(args.candidate)
     except (OSError, sqlite3.Error) as error:
         parser.exit(1, f"Could not inspect opening seed: {error}\n")
     print(json.dumps({"baseline": baseline, "candidate": candidate}, indent=2))
-    return 0 if all(map(structurally_sound, (baseline, candidate))) else 1
+    if not all(map(structurally_sound, (baseline, candidate))):
+        return 1
+    if args.require_all_playable:
+        missing = [name for name, result in candidate["sample_playable_lines"].items()
+                   if result["matched"] != result["total"]]
+        if missing:
+            parser.exit(1, f"Incomplete playable routes: {', '.join(missing)}\n")
+    return 0
 
 
 if __name__ == "__main__":

@@ -363,6 +363,48 @@ public sealed class OpeningImportServiceTests
     }
 
     [Fact]
+    public void SupportedRoute_SupplementsNormalMovesWithoutChangingItsFrequencyRank()
+    {
+        Guid rootId = Guid.NewGuid();
+        (string Uci, int Games)[] samples =
+        [
+            ("e2e4", 100), ("d2d4", 80), ("e2e3", 60), ("c2c4", 4), ("g1f3", 3)
+        ];
+        List<OpeningPositionNode> nodes = [new() { Id = rootId, DistinctGameCount = 247 }];
+        List<OpeningMoveEdge> edges = [];
+        foreach ((string uci, int games) in samples)
+        {
+            Guid childId = Guid.NewGuid();
+            nodes.Add(new() { Id = childId, Ply = 1, DistinctGameCount = games });
+            edges.Add(new()
+            {
+                Id = Guid.NewGuid(), FromNodeId = rootId, ToNodeId = childId, MoveUci = uci,
+                DistinctGameCount = games, OccurrenceCount = games
+            });
+        }
+
+        OpeningTreePostProcessor postProcessor = new();
+        OpeningTreeBuildResult raw = postProcessor.Process(new(nodes, edges, []));
+        OpeningTreePruningOptions options = new(30, 3, 0.05, true);
+        OpeningTreePruner pruner = new();
+
+        Assert.Equal(3, pruner.Prune(raw, options).Edges.Count);
+        OpeningMoveEdge english = edges[3];
+        HashSet<Guid> supported = [english.Id];
+        OpeningTreeBuildResult candidate = postProcessor.Process(pruner.Prune(raw, options, supported), supported);
+
+        Assert.Equal(4, candidate.Edges.Count);
+        Assert.Contains(candidate.Nodes, node => node.Id == english.ToNodeId);
+        Assert.DoesNotContain(candidate.Edges, edge => edge.MoveUci == "g1f3");
+        Assert.True(english.IsPlayableMove);
+        Assert.False(english.IsMainMove);
+        Assert.Equal(4, english.RankWithinPosition);
+        Assert.Equal(4, english.DistinctGameCount);
+        Assert.Equal(4, english.OccurrenceCount);
+        Assert.True(edges[0].IsMainMove);
+    }
+
+    [Fact]
     public void OpeningPgnImportService_SkipsInvalidGamesInsteadOfStoppingImport()
     {
         string folder = Path.Combine(Path.GetTempPath(), $"MoveMentorChessServices-opening-invalid-{Guid.NewGuid():N}");

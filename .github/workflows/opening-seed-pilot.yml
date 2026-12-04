@@ -8,7 +8,9 @@ on:
     paths:
       - .github/workflows/opening-seed-pilot.yml
       - .github/scripts/Invoke-OpeningSeedPilot.ps1
-      - MoveMentorChess.OpeningSeedTool/compare_seeds.py
+      - MoveMentorChess.OpeningSeedTool/**
+      - MoveMentorChess.Opening/OpeningTreePruner.cs
+      - MoveMentorChess.Opening/OpeningTreePostProcessor.cs
 
 permissions:
   contents: read

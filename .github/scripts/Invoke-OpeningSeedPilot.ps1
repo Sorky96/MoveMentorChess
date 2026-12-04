@@ -15,13 +15,15 @@ New-Item -ItemType Directory -Path $work | Out-Null
 $source = 'https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst'
 $archiveHash = 'aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635'
 $pgnHash = '8963b6a1620a0e9c77e5515a0744ec133e86869487188af047bb0a74400dee37'
-$seedVersion = 'lichess-standard-2013-01-pilot'
+$seedVersion = 'lichess-standard-2013-01-supported-lines-pilot'
 $archive = Join-Path $work 'lichess.pgn.zst'
 $pgn = Join-Path $work 'lichess.pgn'
 $seed = Join-Path $work 'opening-seed-pilot.db'
 $baseline = Join-Path $root 'MoveMentorChess.Persistence/OpeningSeed/opening-seed.db'
 $project = Join-Path $root 'MoveMentorChess.OpeningSeedTool/MoveMentorChess.OpeningSeedTool.csproj'
 $compare = Join-Path $root 'MoveMentorChess.OpeningSeedTool/compare_seeds.py'
+$supportedLinesFile = 'MoveMentorChess.OpeningSeedTool/lichess-pilot-supported-lines.json'
+$supportedLines = Join-Path $root $supportedLinesFile
 $generatorLog = Join-Path $work 'generator.log'
 
 Invoke-WebRequest -Uri $source -OutFile $archive -MaximumRetryCount 3 -RetryIntervalSec 5
@@ -40,7 +42,7 @@ $profile = @(
 # Ordinary diagnostics can contain player names. Keep the raw log in scratch and
 # expose only numeric totals and the aggregate seed comparison.
 dotnet run --project $project --configuration Release --no-build --no-launch-profile -- `
-    --input-file $pgn --output-seed $seed --seed-version $seedVersion @profile *> $generatorLog
+    --input-file $pgn --output-seed $seed --seed-version $seedVersion --supported-lines $supportedLines @profile *> $generatorLog
 $generatorExit = $LASTEXITCODE
 if ($generatorExit -ne 0 -or -not (Test-Path -LiteralPath $seed -PathType Leaf)) {
     throw "Seed generator did not produce a database (exit code $generatorExit)."
@@ -57,9 +59,9 @@ if ($counts.Count -ne 7 -or ($counts['Games processed'] + $counts['Skipped games
 }
 
 $jsonPath = Join-Path $work 'comparison.json'
-python $compare $baseline $seed > $jsonPath
+python $compare $baseline $seed --require-all-playable > $jsonPath
 if ($LASTEXITCODE -ne 0) {
-    throw 'The opening seed comparison failed its structural checks.'
+    throw 'The opening seed comparison failed its structural or playable-route checks.'
 }
 $comparison = Get-Content -LiteralPath $jsonPath -Raw | ConvertFrom-Json
 if ($comparison.candidate.seed_version -cne $seedVersion -or
@@ -82,7 +84,8 @@ Copy-Item -LiteralPath $seed, $jsonPath -Destination $OutputDirectory
     archiveSha256 = $archiveHash
     decompressedPgnSha256 = $pgnHash
     generatorCommit = $head
-    generatorProfile = $profile
+    generatorProfile = $profile + @('--supported-lines', $supportedLinesFile)
+    supportedLinesSha256 = (Get-FileHash -LiteralPath $supportedLines -Algorithm SHA256).Hash.ToLowerInvariant()
     seedVersion = $seedVersion
     seedSha256 = $comparison.candidate.sha256
     generatorCounts = $counts
