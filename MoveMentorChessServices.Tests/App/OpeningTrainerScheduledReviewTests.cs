@@ -1,0 +1,162 @@
+using MoveMentorChess.App.ViewModels;
+using MoveMentorChess.Opening;
+using MoveMentorChess.Persistence;
+using Xunit;
+
+namespace MoveMentorChessServices.Tests.App;
+
+public sealed class OpeningTrainerScheduledReviewTests : IDisposable
+{
+    private const string Player = "review-player";
+    private static readonly DateTime Now = new(2026, 12, 9, 8, 0, 0, DateTimeKind.Utc);
+    private readonly DirectoryInfo temp = Directory.CreateTempSubdirectory();
+    private readonly SqliteAnalysisStore store;
+    private readonly OpeningTrainerWorkspaceService workspace;
+    private readonly OpeningLineCatalogItem line;
+    private readonly OpeningPositionKey target;
+
+    public OpeningTrainerScheduledReviewTests()
+    {
+        store = new(Path.Join(temp.FullName, "trainer.db"));
+        const string pgn = """
+            [Event "Training fixture"]
+            [White "White"]
+            [Black "Black"]
+            [Result "*"]
+            [ECO "B22"]
+            [Opening "Sicilian Defense"]
+            [Variation "Alapin Variation"]
+
+            1. e4 c5 2. c3 Nf6 3. e5 Nd5 *
+            """;
+        ImportedGame game = PgnGameParser.Parse(pgn);
+        OpeningGameParser parser = new();
+        OpeningTreeBuildResult tree = new OpeningTreePostProcessor().Process(
+            new OpeningTreeBuilder().Build([new OpeningParsedGame(game, parser.Parse(game)) { Metadata = OpeningPgnMetadataParser.Parse(pgn) }]));
+        ChessGame board = new();
+        OpeningPositionKey start = OpeningPositionKeyBuilder.BuildKey(board.GetFen());
+        Guid rootNode = Assert.Single(tree.Nodes, node => node.PositionKey == start.Value).Id;
+        // The fixture uses one catalog root; equal-frequency tags must not pick a different ply.
+        store.SaveOpeningTree(tree with { Tags = [Assert.Single(tree.Tags, tag => tag.NodeId == rootNode)] });
+        workspace = new(store, new FixedClock());
+        line = Assert.Single(workspace.ListOpeningLines(null, RepertoireSide.White));
+        Assert.True(board.TryApplyUci("e2e4", out _, out _));
+        Assert.True(board.TryApplyUci("c7c5", out _, out _));
+        target = OpeningPositionKeyBuilder.BuildKey(board.GetFen());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Today_ReviewsTheSavedPositionAndCompletesOnlyTheSelectedAction(bool viaBriefing)
+    {
+        OpeningTrainingScheduledAction selected = Schedule("selected", target, priority: 10);
+        OpeningTrainingScheduledAction other = Schedule("other", target, priority: 1);
+        OpeningTrainingScheduledAction anotherPlayer = Schedule("other-player", target) with { PlayerKey = "another-player" };
+        store.SaveOpeningTrainingScheduledActions(Player, [selected, other]);
+        store.SaveOpeningTrainingScheduledActions(anotherPlayer.PlayerKey, [anotherPlayer]);
+        OpeningTrainerWindowViewModel trainer = CreateTrainer();
+
+        Assert.Equal(selected.Id, trainer.TodayRecommendation?.ScheduledAction?.Id);
+        StartToday(trainer, viaBriefing);
+
+        Assert.True(trainer.IsStudyPageVisible);
+        Assert.Equal(target, OpeningPositionKeyBuilder.BuildKey(trainer.PreviewFen));
+        trainer.MoveInput = "c2c3";
+        trainer.EvaluateMoveCommand.Execute(null);
+
+        Assert.True(trainer.IsResultsPageVisible);
+        Assert.Equal(other.Id, Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
+        Assert.Equal(anotherPlayer.Id, Assert.Single(store.ListDueOpeningTrainingScheduledActions(anotherPlayer.PlayerKey, Now)).Id);
+        Assert.Contains(selected.Id, Assert.Single(store.ListOpeningTrainingSessionResults(Player)).CompletedNextActionIds!);
+    }
+
+    [Fact]
+    public void Today_UsesTheSavedBranchRatherThanTheMainLine()
+    {
+        Assert.True(workspace.TryGetOverview(line, Player, out OpeningTrainerOverview? overview));
+        OpeningTrainingBranch branch = Assert.Single(overview!.CommonBranches);
+        OpeningTrainingScheduledAction review = Schedule("branch", branch.ResultingPositionKey!.Value)
+            with { BranchKey = branch.BranchKey };
+        store.SaveOpeningTrainingScheduledActions(Player, [review]);
+
+        OpeningTrainerWindowViewModel trainer = CreateTrainer();
+        StartToday(trainer, viaBriefing: false);
+
+        Assert.Contains("selected opponent reply", trainer.CurrentPrompt);
+        trainer.MoveInput = branch.OpponentMoveUci!;
+        trainer.EvaluateMoveCommand.Execute(null);
+
+        Assert.True(trainer.IsResultsPageVisible);
+        Assert.Empty(store.ListDueOpeningTrainingScheduledActions(Player, Now));
+    }
+
+    [Theory]
+    [InlineData("skip")]
+    [InlineData("wrong")]
+    [InlineData("leave")]
+    public void Today_KeepsTheReminderPendingWithoutASuccessfulAnswer(string action)
+    {
+        store.SaveOpeningTrainingScheduledActions(Player, [Schedule("pending", target)]);
+        OpeningTrainerWindowViewModel trainer = CreateTrainer();
+        StartToday(trainer, viaBriefing: false);
+
+        if (action == "wrong")
+        {
+            trainer.MoveInput = "e2e4";
+            trainer.EvaluateMoveCommand.Execute(null);
+        }
+
+        if (action == "leave")
+        {
+            trainer.GoToSelectionCommand.Execute(null);
+        }
+        else
+        {
+            trainer.NextStepCommand.Execute(null);
+        }
+
+        Assert.Equal("pending", Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
+    }
+
+    [Fact]
+    public void Today_DoesNotReplaceAnUnavailableTargetWithTheMainLine()
+    {
+        store.SaveOpeningTrainingScheduledActions(Player, [Schedule("unavailable", new OpeningPositionKey("missing"))]);
+        OpeningTrainerWindowViewModel trainer = CreateTrainer();
+        StartToday(trainer, viaBriefing: false);
+
+        Assert.False(trainer.IsStudyPageVisible);
+        Assert.True(trainer.HasScheduledReviewMessage);
+        Assert.Equal("unavailable", Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
+        Assert.Empty(store.ListOpeningTrainingSessionResults(Player));
+    }
+
+    private OpeningTrainerWindowViewModel CreateTrainer()
+        => new(workspace) { AdvancedPlayerKey = Player, SelectedSide = RepertoireSide.White };
+
+    private static void StartToday(OpeningTrainerWindowViewModel trainer, bool viaBriefing)
+    {
+        if (viaBriefing)
+        {
+            trainer.StartRecommendedStudyCommand.Execute(null);
+            Assert.True(trainer.IsOverviewPageVisible);
+            trainer.StartGuidedStudyCommand.Execute(null);
+        }
+        else
+        {
+            trainer.StartRecommendedPracticeNowCommand.Execute(null);
+        }
+    }
+
+    private OpeningTrainingScheduledAction Schedule(string id, OpeningPositionKey position, int priority = 5)
+        => new(id, Player, $"past:{id}", TrainingNextActionKind.ReturnTomorrow, line.LineKey, null, position,
+            Now.AddDays(-1), Now.AddMinutes(-1), OpeningTrainingScheduledActionStatus.Pending, Priority: priority);
+
+    public void Dispose() => temp.Delete(recursive: true);
+
+    private sealed class FixedClock : IClock
+    {
+        public DateTime UtcNow => Now;
+    }
+}

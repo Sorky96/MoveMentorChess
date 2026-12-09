@@ -113,7 +113,8 @@ internal static class SqliteOpeningTrainingScheduleStore
             SET status = ?1,
                 completed_utc = ?2
             WHERE player_key = ?3
-              AND id = ?4;
+              AND id = ?4
+              AND status = ?5;
             """,
             statement =>
             {
@@ -121,6 +122,7 @@ internal static class SqliteOpeningTrainingScheduleStore
                 statement.BindText(2, SqliteOpeningTrainingDataConverters.FormatUtc(completedUtc));
                 statement.BindText(3, SqliteOpeningTrainingDataConverters.NormalizePlayerKey(playerKey));
                 statement.BindText(4, actionId);
+                statement.BindInt(5, (int)OpeningTrainingScheduledActionStatus.Pending);
             });
     }
 

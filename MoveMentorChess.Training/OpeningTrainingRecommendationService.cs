@@ -190,7 +190,10 @@ public sealed class OpeningTrainingRecommendationService
             },
             "Start due review",
             "Browse all openings",
-            Math.Round(10_000d + dueAction.Priority, 2));
+            Math.Round(10_000d + dueAction.Priority, 2))
+        {
+            ScheduledAction = dueAction
+        };
     }
 
     private static bool IsScheduledReminder(OpeningTrainingScheduledAction action)

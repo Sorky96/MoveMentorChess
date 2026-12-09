@@ -25,6 +25,10 @@
             <TextBlock Foreground="White" FontSize="24" FontWeight="Bold" Text="{loc:Localize OpeningTrainerTitle}" />
             <TextBlock Foreground="#D7E2EA" FontSize="16" Text="{Binding StageTitle}" />
             <TextBlock Foreground="#9EB5C5" Text="{Binding StageDescription}" TextWrapping="Wrap" />
+            <TextBlock IsVisible="{Binding HasScheduledReviewMessage}"
+                       Text="{Binding ScheduledReviewMessage}"
+                       Foreground="#FFD88A"
+                       TextWrapping="Wrap" />
           </StackPanel>
 
           <Border Grid.Column="1" Background="{DynamicResource ChromeBrush}" CornerRadius="14" Padding="14,10" MinWidth="210">

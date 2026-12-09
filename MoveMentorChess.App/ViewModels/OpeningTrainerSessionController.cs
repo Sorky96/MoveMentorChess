@@ -31,6 +31,7 @@ internal sealed class OpeningTrainerSessionController
     private DateTime? firstMoveUtc;
     private string? currentStartSource;
     private string? currentRecommendationId;
+    private OpeningTrainingScheduledAction? currentScheduledReview;
     private bool studyAbandonedTracked;
     private bool sessionResultSaved;
     private readonly List<OpeningTrainingAttemptResult> currentSessionAttempts = [];
@@ -90,9 +91,11 @@ internal sealed class OpeningTrainerSessionController
         OpeningTrainingSession session,
         string startSource,
         string? recommendationId,
-        bool studyAbandonedTracked = false)
+        bool studyAbandonedTracked = false,
+        OpeningTrainingScheduledAction? scheduledReview = null)
     {
         guidedSession = session ?? throw new ArgumentNullException(nameof(session));
+        currentScheduledReview = scheduledReview;
         studyStartedUtc = workspaceService.UtcNow;
         firstMoveUtc = null;
         currentStartSource = startSource;
@@ -350,7 +353,19 @@ internal sealed class OpeningTrainerSessionController
 
         if (guidedSession is not null && !sessionResultSaved)
         {
-            sessionResultSaved = true;
+            OpeningTrainingScheduledAction? review = currentScheduledReview;
+            bool reviewSucceeded = review is not null
+                && guidedSession.Positions.Count == 1
+                && string.Equals(review.PlayerKey, guidedSession.PlayerKey, StringComparison.OrdinalIgnoreCase)
+                && MatchesScheduledReview(guidedSession.Positions[0], review)
+                && currentSessionAttempts.Any(attempt =>
+                    attempt.Score == OpeningTrainingScore.Correct
+                    && attempt.PositionId == guidedSession.Positions[0].PositionId);
+            if (reviewSucceeded)
+            {
+                completedNextActionIds.Add(review!.Id);
+            }
+
             savedSessionResult = workspaceService.SaveSessionResult(
                 guidedSession,
                 currentSessionAttempts,
@@ -361,11 +376,21 @@ internal sealed class OpeningTrainerSessionController
                 GetTimeToFirstMoveSeconds(),
                 null,
                 completedNextActionIds.ToList());
+            sessionResultSaved = true;
+            if (reviewSucceeded)
+            {
+                workspaceService.MarkScheduledActionCompleted(savedSessionResult.PlayerKey, review!.Id, savedSessionResult.CompletedUtc);
+            }
         }
 
         scheduledActionIdsBySource.Clear();
         callbacks.OnSessionCompleted(summary, guidedSession, savedSessionResult, currentRecommendationId, currentStartSource, completedSteps, wrongAttempts, hintUseCount, CountDontKnowAttempts(), GetTimeToFirstMoveSeconds(), currentSessionAttempts);
     }
+
+    private static bool MatchesScheduledReview(OpeningTrainingPosition position, OpeningTrainingScheduledAction review)
+        => position.OpeningLineKey == review.LineKey
+            && (!review.BranchKey.HasValue || position.OpeningBranchKey == review.BranchKey)
+            && (!review.PositionKey.HasValue || position.OpeningPositionKey == review.PositionKey);
 
     private void ResetCounters()
     {

@@ -60,7 +60,8 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
     private bool isStudyReferenceVisible;
     private bool canRevealStudyReference;
     private bool isAdvancedOptionsExpanded;
-    private bool overviewOpenedFromTodayRecommendation;
+    private TrainingRecommendationCard? briefingRecommendation;
+    private string? scheduledReviewMessage;
 
     public OpeningTrainerWindowViewModel(IAnalysisStore analysisStore)
         : this(new OpeningTrainerWorkspaceService(analysisStore))
@@ -258,6 +259,8 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
         {
             if (SetProperty(ref selectedOpening, value))
             {
+                briefingRecommendation = null;
+                ScheduledReviewMessage = null;
                 LoadOverview();
                 RaiseNavigationStateChanged();
                 OnPropertyChanged(nameof(IsBoardRotated));
@@ -267,6 +270,20 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
 
     public TrainingRecommendationCard? TodayRecommendation
         => selectionViewModel.TodayRecommendation;
+
+    public string? ScheduledReviewMessage
+    {
+        get => scheduledReviewMessage;
+        private set
+        {
+            if (SetProperty(ref scheduledReviewMessage, value))
+            {
+                OnPropertyChanged(nameof(HasScheduledReviewMessage));
+            }
+        }
+    }
+
+    public bool HasScheduledReviewMessage => !string.IsNullOrEmpty(ScheduledReviewMessage);
 
     public bool HasTodayRecommendation => selectionViewModel.HasTodayRecommendation;
 
@@ -993,41 +1010,58 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
 
     private void StartRecommendedStudy()
     {
-        if (!PrepareTodayRecommendationForStudy())
+        TrainingRecommendationCard? recommendation = PrepareTodayRecommendationForStudy();
+        if (recommendation is null)
         {
             return;
         }
 
-        overviewOpenedFromTodayRecommendation = true;
+        briefingRecommendation = recommendation;
         SetPage(OverviewPageIndex);
     }
 
     private void StartRecommendedPracticeNow()
     {
-        if (!PrepareTodayRecommendationForStudy())
+        TrainingRecommendationCard? recommendation = PrepareTodayRecommendationForStudy();
+        if (recommendation is not null)
         {
-            return;
+            briefingRecommendation = null;
+            StartTodayStudy(recommendation);
         }
-
-        overviewOpenedFromTodayRecommendation = false;
-        StartGuidedStudy(null, "today_recommendation", TodayRecommendation!.OpeningLine.LineKey.Value);
     }
 
-    private bool PrepareTodayRecommendationForStudy()
+    private TrainingRecommendationCard? PrepareTodayRecommendationForStudy()
     {
-        if (TodayRecommendation is null)
+        TrainingRecommendationCard? recommendation = TodayRecommendation;
+        if (recommendation is null)
         {
-            return false;
+            return null;
         }
 
-        SelectedOpening = TodayRecommendation.OpeningLine;
+        ScheduledReviewMessage = null;
+        SelectedOpening = recommendation.OpeningLine;
+        if (overview is null && recommendation.ScheduledAction is not null)
+        {
+            ShowUnavailableScheduledReview();
+            return null;
+        }
+
         workspaceService.TrackTelemetry(
             OpeningTrainingTelemetryEvents.OpeningDailyLessonStarted,
             PlayerKey,
             SelectedOpening,
-            recommendationId: TodayRecommendation.OpeningLine.LineKey.Value,
-            properties: BuildRecommendationTelemetryProperties(TodayRecommendation));
-        return true;
+            recommendationId: recommendation.OpeningLine.LineKey.Value,
+            properties: BuildRecommendationTelemetryProperties(recommendation));
+        return recommendation;
+    }
+
+    private void StartTodayStudy(TrainingRecommendationCard recommendation)
+        => StartGuidedStudy(null, "today_recommendation", recommendation.OpeningLine.LineKey.Value,
+            null, recommendation.ScheduledAction);
+
+    private void ShowUnavailableScheduledReview()
+    {
+        ScheduledReviewMessage = "The original review position is unavailable. The review is still pending.";
     }
 
     private void StartPriorityStudy()
@@ -1122,10 +1156,10 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
 
     private void StartGuidedStudy()
     {
-        if (overviewOpenedFromTodayRecommendation && TodayRecommendation is not null)
+        if (briefingRecommendation is { } recommendation)
         {
-            overviewOpenedFromTodayRecommendation = false;
-            StartGuidedStudy(null, "today_recommendation", TodayRecommendation.OpeningLine.LineKey.Value);
+            // Keep the action shown in the briefing, even if Today was refreshed.
+            StartTodayStudy(recommendation);
             return;
         }
 
@@ -1139,16 +1173,26 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
         SpecialTrainingModeDefinition? specialMode,
         string startSource,
         string? recommendationId,
-        OpeningTrainingSessionTarget? target)
+        OpeningTrainingSessionTarget? target,
+        OpeningTrainingScheduledAction? scheduledReview = null)
     {
         if (SelectedOpening is null || overview is null)
         {
             return;
         }
 
-        OpeningTrainingSession session = workspaceService.BuildGuidedStudySession(SelectedOpening, overview, PlayerKey, SelectedStrictness, specialMode, target);
-        
-        sessionController.StartSession(session, startSource, recommendationId);
+        OpeningTrainingSession? session = scheduledReview is null
+            ? workspaceService.BuildGuidedStudySession(SelectedOpening, overview, PlayerKey, SelectedStrictness, specialMode, target)
+            : workspaceService.BuildScheduledReviewSession(SelectedOpening, overview, PlayerKey, SelectedStrictness, scheduledReview);
+        if (session is null)
+        {
+            ShowUnavailableScheduledReview();
+            return;
+        }
+
+        ScheduledReviewMessage = null;
+        briefingRecommendation = null;
+        sessionController.StartSession(session, startSource, recommendationId, scheduledReview: scheduledReview);
 
         string? telemetryRecommendationId = startSource is "today_recommendation" or "overview_priority"
             ? recommendationId
@@ -1444,6 +1488,12 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
     private void SetPage(int pageIndex)
     {
         TrackAbandonmentIfLeavingStudy(pageIndex);
+        if (pageIndex == SelectionPageIndex)
+        {
+            briefingRecommendation = null;
+            ScheduledReviewMessage = null;
+        }
+
         if (!SetProperty(ref currentPageIndex, pageIndex, nameof(currentPageIndex)))
         {
             return;

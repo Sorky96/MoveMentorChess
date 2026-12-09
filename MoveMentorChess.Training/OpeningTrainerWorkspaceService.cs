@@ -390,6 +390,54 @@ public sealed class OpeningTrainerWorkspaceService
             positions);
     }
 
+    public OpeningTrainingSession? BuildScheduledReviewSession(
+        OpeningLineCatalogItem item,
+        OpeningTrainerOverview overview,
+        string playerKey,
+        OpeningTrainingStrictness strictness,
+        OpeningTrainingScheduledAction action)
+    {
+        if (action.Status != OpeningTrainingScheduledActionStatus.Pending
+            || action.DueUtc > UtcNow
+            || action.LineKey != item.LineKey
+            || !string.Equals(action.PlayerKey, playerKey.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        OpeningTrainingSessionTarget? target = action.BranchKey.HasValue
+            ? new(action.Id, TrainingPriorityAction.TrainThisBranch, item.LineKey, action.BranchKey, action.PositionKey)
+            : null;
+        OpeningTrainingSession session = BuildGuidedStudySession(item, overview, playerKey, strictness, null, target);
+        IEnumerable<OpeningTrainingPosition> candidates = session.Positions;
+        if (action.PositionKey.HasValue && !action.BranchKey.HasValue)
+        {
+            PlayerSide? studySide = ResolveStudySide(item.RepertoireSide);
+            candidates = overview.WeakPositions
+                .Where(candidate => ShouldPromptForSide(candidate.SideToMove, studySide))
+                .Concat(session.Positions);
+        }
+
+        OpeningTrainingPosition? position = candidates.FirstOrDefault(candidate =>
+            candidate.OpeningLineKey == item.LineKey
+            && (!action.BranchKey.HasValue || candidate.OpeningBranchKey == action.BranchKey)
+            && (!action.PositionKey.HasValue || candidate.OpeningPositionKey == action.PositionKey)
+            && (candidate.CandidateMoves.Count > 0 || candidate.AnswerOptions is { Count: > 0 }));
+        if (position is null)
+        {
+            return null;
+        }
+
+        return session with
+        {
+            SessionId = $"scheduled-review:{Guid.NewGuid():N}",
+            Positions = [position with { Strictness = strictness }],
+            SupportedModes = [position.Mode],
+            IncludedSources = [position.SourceKind],
+            SourceSummaries = [new OpeningTrainingSourceSummary(position.SourceKind, 1, session.Lines.Count, [position.Eco])]
+        };
+    }
+
     public OpeningTrainingAttemptResult Evaluate(OpeningTrainingPosition position, string moveText)
     {
         OpeningTrainingAttemptResult result = trainerService.EvaluateMove(position, moveText);

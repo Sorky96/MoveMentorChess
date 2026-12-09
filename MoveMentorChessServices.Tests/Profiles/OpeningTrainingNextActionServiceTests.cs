@@ -192,6 +192,31 @@ public sealed class OpeningTrainingNextActionServiceTests
         Assert.Equal("repeat-after-break", action.SourceActionId);
     }
 
+    [Fact]
+    public void BuildScheduledActions_DoesNotCombineTheFocusPositionWithAnUnrelatedReviewBranch()
+    {
+        DateTime createdUtc = new(2026, 12, 9, 8, 0, 0, DateTimeKind.Utc);
+        OpeningTrainingSessionResult original = CreateSessionResult(createdUtc);
+        OpeningTrainingRecordedAttempt focus = Assert.Single(original.Attempts) with { BranchKey = null };
+        OpeningTrainingSessionResult session = original with
+        {
+            Attempts = [focus],
+            ReviewItems = [new OpeningReviewItem(
+                new OpeningBranchKey("different-branch"), new OpeningPositionKey("different-position"),
+                createdUtc, createdUtc.AddDays(1), 2.5, 0, 1, 1, OpeningLineKey: focus.OpeningLineKey)]
+        };
+        TrainingNextAction nextAction = new(
+            "repeat-after-break", TrainingNextActionKind.RepeatAfterBreak,
+            "Repeat later", "Repeat in 10 minutes.", "Repeat", 80, 10);
+
+        OpeningTrainingScheduledAction action = Assert.Single(new OpeningTrainingNextActionService()
+            .BuildScheduledActions("alpha", session, [nextAction], createdUtc));
+
+        Assert.Equal(focus.OpeningLineKey, action.LineKey);
+        Assert.Equal(focus.PositionKey, action.PositionKey);
+        Assert.Null(action.BranchKey);
+    }
+
     private static OpeningTrainingSessionResult CreateSessionResult(DateTime completedUtc)
     {
         OpeningTrainingRecordedAttempt attempt = new(
