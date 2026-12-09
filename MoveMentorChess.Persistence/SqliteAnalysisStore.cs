@@ -277,6 +277,14 @@ public sealed class SqliteAnalysisStore :
             SqliteOpeningTrainingStore.ListSessionResults(database, playerKey, limit));
     }
 
+    public OpeningTrainingSessionResult? FindOpeningTrainingSessionResult(string playerKey, string sessionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(playerKey);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+
+        return WithDatabase(database => SqliteOpeningTrainingStore.FindSessionResult(database, playerKey, sessionId));
+    }
+
     public void SaveOpeningReviewItems(string playerKey, IReadOnlyList<OpeningReviewItem> items)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(playerKey);

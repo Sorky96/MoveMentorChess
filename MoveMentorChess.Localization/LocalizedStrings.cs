@@ -401,6 +401,9 @@ public static class LocalizedStrings
     public const string OpeningTrainerCommonRepliesPlaceholder = nameof(OpeningTrainerCommonRepliesPlaceholder);
     public const string OpeningTrainerNoPracticeHistory = nameof(OpeningTrainerNoPracticeHistory);
     public const string OpeningTrainerPickOpeningCoverage = nameof(OpeningTrainerPickOpeningCoverage);
+    public const string OpeningTrainerRetryReviewCompletion = nameof(OpeningTrainerRetryReviewCompletion);
+    public const string OpeningTrainerReviewCompletionPending = nameof(OpeningTrainerReviewCompletionPending);
+    public const string OpeningTrainerReviewPositionUnavailable = nameof(OpeningTrainerReviewPositionUnavailable);
     public const string OpeningTrainerPracticeIdle = nameof(OpeningTrainerPracticeIdle);
     public const string OpeningTrainerHintsPlaceholder = nameof(OpeningTrainerHintsPlaceholder);
     public const string OpeningTrainerNoHintUsed = nameof(OpeningTrainerNoHintUsed);

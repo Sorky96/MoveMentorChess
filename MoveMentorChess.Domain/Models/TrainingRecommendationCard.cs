@@ -9,7 +9,10 @@ public sealed record TrainingRecommendationCard(
     string Reason,
     string RecommendedAction,
     string FallbackAction,
-    double Priority);
+    double Priority)
+{
+    public OpeningTrainingScheduledAction? ScheduledAction { get; init; }
+}
 
 public enum TrainingRecommendationDifficulty
 {

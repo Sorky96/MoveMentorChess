@@ -579,4 +579,7 @@
   <data name="AnalysisWindowSummaryDiagnosis" xml:space="preserve"><value>最大模式：{0}，{1} 次，平均损失 {2:0} cp。代价最高的时刻：{3}。</value></data>
   <data name="AnalysisWindowPhaseSummarySeparator" xml:space="preserve"><value>, </value></data>
   <data name="AnalysisWindowPhaseSummaryItem" xml:space="preserve"><value>{0} {1} 半回合</value></data>
+  <data name="OpeningTrainerRetryReviewCompletion" xml:space="preserve"><value>重试完成复习</value></data>
+  <data name="OpeningTrainerReviewCompletionPending" xml:space="preserve"><value>你的答案已保存，但复习仍待完成。</value></data>
+  <data name="OpeningTrainerReviewPositionUnavailable" xml:space="preserve"><value>原复习局面不可用，复习仍待完成。</value></data>
 </root>

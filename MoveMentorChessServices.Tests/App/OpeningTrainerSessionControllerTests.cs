@@ -45,6 +45,84 @@ public sealed class OpeningTrainerSessionControllerTests
     }
 
     [Fact]
+    public void MoveNext_RetriesClosingTheReminderWithoutSavingTheResultAgain()
+    {
+        EmptyAnalysisStore store = new() { FailReviewCompletionOnce = true };
+        OpeningTrainerWorkspaceService workspace = new(store, store, store, historyStore: store);
+        CapturingCallbacks callbacks = new();
+        OpeningTrainerSessionController controller = new(workspace, callbacks);
+        OpeningTrainingPosition position = CreatePosition("review-position", []) with
+        {
+            OpeningBranchKey = new OpeningBranchKey("review-branch")
+        };
+        OpeningTrainingSession session = CreateSession(position);
+        OpeningTrainingScheduledAction review = new("reminder", session.PlayerKey, "prior-session",
+            TrainingNextActionKind.ReturnTomorrow, position.OpeningLineKey, position.OpeningBranchKey, position.OpeningPositionKey,
+            session.CreatedUtc.AddDays(-1), session.CreatedUtc, OpeningTrainingScheduledActionStatus.Pending);
+        controller.StartSession(session, "today_recommendation", position.OpeningLineKey.Value, scheduledReview: review);
+        Assert.True(controller.EvaluateMove("e2e4").Accepted);
+
+        controller.MoveNext();
+
+        OpeningTrainingSessionResult persisted = Assert.Single(store.SavedResults);
+        Assert.Equal(1, store.ReviewSaveCalls);
+        Assert.True(controller.IsScheduledReviewCompletionPending);
+        Assert.Equal(1, callbacks.ReviewCompletionFailures);
+        Assert.Null(callbacks.CompletedResult);
+        Assert.False(controller.EvaluateMove("e2e4").HasValue);
+
+        controller.MoveNext();
+
+        Assert.False(controller.IsScheduledReviewCompletionPending);
+        Assert.Same(persisted, callbacks.CompletedResult);
+        Assert.Single(store.SavedResults);
+        Assert.Equal(1, store.ReviewSaveCalls);
+        Assert.Equal(2, store.ReminderCompletionCalls);
+        Assert.Equal((review.PlayerKey, review.Id, persisted.CompletedUtc), store.CompletedReminder);
+    }
+
+    [Fact]
+    public void RetryScheduledReviewCompletions_ClosesTheOriginalReminderAfterStartingAnotherStudy()
+    {
+        EmptyAnalysisStore store = new() { FailReviewCompletionOnce = true };
+        OpeningTrainerWorkspaceService workspace = new(store, store, store, historyStore: store);
+        CapturingCallbacks callbacks = new();
+        OpeningTrainerSessionController controller = new(workspace, callbacks);
+        OpeningTrainingPosition position = CreatePosition("review-position", []) with
+        {
+            OpeningBranchKey = new OpeningBranchKey("review-branch")
+        };
+        OpeningTrainingSession session = CreateSession(position);
+        OpeningTrainingScheduledAction review = new("reminder", session.PlayerKey, "prior-session",
+            TrainingNextActionKind.ReturnTomorrow, position.OpeningLineKey, position.OpeningBranchKey, position.OpeningPositionKey,
+            session.CreatedUtc.AddDays(-1), session.CreatedUtc, OpeningTrainingScheduledActionStatus.Pending);
+        controller.StartSession(session, "today_recommendation", position.OpeningLineKey.Value, scheduledReview: review);
+        Assert.True(controller.EvaluateMove("e2e4").Accepted);
+        controller.MoveNext();
+        OpeningTrainingSessionResult persisted = Assert.Single(store.SavedResults);
+
+        OpeningTrainingSession next = CreateSession(CreatePosition("next-study", []))
+            with { SessionId = "next-session", PlayerKey = "another-player" };
+        controller.TrackAbandonmentIfLeavingStudy(2, 0, 2, 3);
+        controller.StartSession(next, "manual", null);
+        Assert.False(controller.IsScheduledReviewCompletionPending);
+        Assert.True(controller.HasPendingReviewCompletions);
+        Assert.True(controller.HasPendingReviewCompletion(review));
+
+        controller.RetryScheduledReviewCompletions();
+        controller.RetryScheduledReviewCompletions();
+
+        Assert.False(controller.HasPendingReviewCompletions);
+        Assert.Equal("next-study", controller.CurrentPosition?.PositionId);
+        Assert.Empty(controller.CurrentSessionAttempts);
+        Assert.Null(callbacks.CompletedResult);
+        Assert.Same(persisted, Assert.Single(store.SavedResults));
+        Assert.Equal(1, store.ReviewSaveCalls);
+        Assert.Equal(2, store.ReminderCompletionCalls);
+        Assert.Equal((review.PlayerKey, review.Id, persisted.CompletedUtc), store.CompletedReminder);
+    }
+
+    [Fact]
     public void EvaluateMove_RestoresSelectedLineAfterReturningFromAnAlternative()
     {
         DirectoryInfo temp = Directory.CreateTempSubdirectory();
@@ -146,6 +224,8 @@ public sealed class OpeningTrainerSessionControllerTests
     {
         public string PlayerKey => "player";
         public string? LastPositionId { get; private set; }
+        public int ReviewCompletionFailures { get; private set; }
+        public OpeningTrainingSessionResult? CompletedResult { get; private set; }
 
         public void OnStepLoaded(OpeningTrainingPosition? position, int stepIndex, OpeningTrainingSession? session)
         {
@@ -155,6 +235,8 @@ public sealed class OpeningTrainerSessionControllerTests
         public void OnStudyNavigationStateChanged()
         {
         }
+
+        public void OnScheduledReviewCompletionFailed() => ReviewCompletionFailures++;
 
         public void OnSessionCompleted(
             TrainingSessionOutcomeSummary summary,
@@ -169,6 +251,7 @@ public sealed class OpeningTrainerSessionControllerTests
             int timeToFirstMoveSeconds,
             IReadOnlyList<OpeningTrainingAttemptResult> attempts)
         {
+            CompletedResult = savedResult;
         }
 
         public void OnSessionAbandoned(
@@ -184,8 +267,30 @@ public sealed class OpeningTrainerSessionControllerTests
     private sealed class EmptyAnalysisStore :
         IImportedGameStore,
         IAnalysisResultStore,
-        IStoredMoveAnalysisStore
+        IStoredMoveAnalysisStore,
+        IOpeningTrainingHistoryStore
     {
+        public bool FailReviewCompletionOnce { get; init; }
+        public List<OpeningTrainingSessionResult> SavedResults { get; } = [];
+        public int ReviewSaveCalls { get; private set; }
+        public int ReminderCompletionCalls { get; private set; }
+        public (string PlayerKey, string ActionId, DateTime CompletedUtc) CompletedReminder { get; private set; }
+
+        public void SaveOpeningTrainingSessionResult(OpeningTrainingSessionResult result) => SavedResults.Add(result);
+        public IReadOnlyList<OpeningTrainingSessionResult> ListOpeningTrainingSessionResults(string? playerKey = null, int limit = 200) => SavedResults;
+        public void SaveOpeningReviewItems(string playerKey, IReadOnlyList<OpeningReviewItem> items) => ReviewSaveCalls++;
+
+        public void MarkOpeningTrainingScheduledActionCompleted(string playerKey, string actionId, DateTime completedUtc)
+        {
+            ReminderCompletionCalls++;
+            if (FailReviewCompletionOnce && ReminderCompletionCalls == 1)
+            {
+                throw new InvalidOperationException("Simulated SQLite busy error.");
+            }
+
+            CompletedReminder = (playerKey, actionId, completedUtc);
+        }
+
         public void SaveImportedGame(ImportedGame game) { }
         public void SaveImportedGames(IReadOnlyList<ImportedGame> games) { }
         public bool TryLoadImportedGame(string gameFingerprint, out ImportedGame? game) { game = null; return false; }

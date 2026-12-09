@@ -8,7 +8,7 @@ using MoveMentorChess.Training;
 
 namespace MoveMentorChess.App.ViewModels;
 
-public sealed class OpeningTrainerWindowViewModel : ViewModelBase
+public sealed partial class OpeningTrainerWindowViewModel : ViewModelBase
 {
     private const int SelectionPageIndex = 0;
     private const int OverviewPageIndex = 1;
@@ -60,7 +60,6 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
     private bool isStudyReferenceVisible;
     private bool canRevealStudyReference;
     private bool isAdvancedOptionsExpanded;
-    private bool overviewOpenedFromTodayRecommendation;
 
     public OpeningTrainerWindowViewModel(IAnalysisStore analysisStore)
         : this(new OpeningTrainerWorkspaceService(analysisStore))
@@ -85,6 +84,7 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
         DontKnowCommand = new RelayCommand(UseDontKnow, () => CanUseDontKnow);
         RevealStudyReferenceCommand = new RelayCommand(RevealStudyReference, () => CanRevealStudyReference);
         EvaluateMoveCommand = new RelayCommand(EvaluateMove, CanEvaluateCurrentAnswer);
+        RetryScheduledReviewCompletionCommand = new RelayCommand(RetryScheduledReviewCompletion, () => CanRetryScheduledReviewCompletion);
         NextStepCommand = new RelayCommand(MoveNext, () => guidedSession is not null && currentStepIndex < guidedSession.Positions.Count);
         PreviousStepCommand = new RelayCommand(MovePrevious, () => guidedSession is not null && currentStepIndex > 0);
         RestartStudyCommand = new RelayCommand(RestartStudy, () => SelectedOpening is not null && overview is not null);
@@ -258,6 +258,8 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
         {
             if (SetProperty(ref selectedOpening, value))
             {
+                briefingRecommendation = null;
+                ScheduledReviewMessage = null;
                 LoadOverview();
                 RaiseNavigationStateChanged();
                 OnPropertyChanged(nameof(IsBoardRotated));
@@ -991,45 +993,6 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
         StartSpecialModeCommand.RaiseCanExecuteChanged();
     }
 
-    private void StartRecommendedStudy()
-    {
-        if (!PrepareTodayRecommendationForStudy())
-        {
-            return;
-        }
-
-        overviewOpenedFromTodayRecommendation = true;
-        SetPage(OverviewPageIndex);
-    }
-
-    private void StartRecommendedPracticeNow()
-    {
-        if (!PrepareTodayRecommendationForStudy())
-        {
-            return;
-        }
-
-        overviewOpenedFromTodayRecommendation = false;
-        StartGuidedStudy(null, "today_recommendation", TodayRecommendation!.OpeningLine.LineKey.Value);
-    }
-
-    private bool PrepareTodayRecommendationForStudy()
-    {
-        if (TodayRecommendation is null)
-        {
-            return false;
-        }
-
-        SelectedOpening = TodayRecommendation.OpeningLine;
-        workspaceService.TrackTelemetry(
-            OpeningTrainingTelemetryEvents.OpeningDailyLessonStarted,
-            PlayerKey,
-            SelectedOpening,
-            recommendationId: TodayRecommendation.OpeningLine.LineKey.Value,
-            properties: BuildRecommendationTelemetryProperties(TodayRecommendation));
-        return true;
-    }
-
     private void StartPriorityStudy()
     {
         if (SelectedPriority is null)
@@ -1122,10 +1085,10 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
 
     private void StartGuidedStudy()
     {
-        if (overviewOpenedFromTodayRecommendation && TodayRecommendation is not null)
+        if (briefingRecommendation is { } recommendation)
         {
-            overviewOpenedFromTodayRecommendation = false;
-            StartGuidedStudy(null, "today_recommendation", TodayRecommendation.OpeningLine.LineKey.Value);
+            // Keep the action shown in the briefing, even if Today was refreshed.
+            StartTodayStudy(recommendation);
             return;
         }
 
@@ -1139,16 +1102,32 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
         SpecialTrainingModeDefinition? specialMode,
         string startSource,
         string? recommendationId,
-        OpeningTrainingSessionTarget? target)
+        OpeningTrainingSessionTarget? target,
+        OpeningTrainingScheduledAction? scheduledReview = null)
     {
         if (SelectedOpening is null || overview is null)
         {
             return;
         }
 
-        OpeningTrainingSession session = workspaceService.BuildGuidedStudySession(SelectedOpening, overview, PlayerKey, SelectedStrictness, specialMode, target);
-        
-        sessionController.StartSession(session, startSource, recommendationId);
+        if (scheduledReview is not null && sessionController.HasPendingReviewCompletion(scheduledReview))
+        {
+            RetryScheduledReviewCompletion();
+            return;
+        }
+
+        OpeningTrainingSession? session = scheduledReview is null
+            ? workspaceService.BuildGuidedStudySession(SelectedOpening, overview, PlayerKey, SelectedStrictness, specialMode, target)
+            : workspaceService.BuildScheduledReviewSession(SelectedOpening, overview, PlayerKey, SelectedStrictness, scheduledReview);
+        if (session is null)
+        {
+            ShowUnavailableScheduledReview();
+            return;
+        }
+
+        ScheduledReviewMessage = null;
+        briefingRecommendation = null;
+        sessionController.StartSession(session, startSource, recommendationId, scheduledReview: scheduledReview);
 
         string? telemetryRecommendationId = startSource is "today_recommendation" or "overview_priority"
             ? recommendationId
@@ -1227,11 +1206,6 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
         };
     }
 
-    private void RestartStudy()
-    {
-        StartGuidedStudy();
-    }
-
     private void EvaluateMove()
     {
         OpeningTrainingPosition? position = CurrentPosition;
@@ -1300,7 +1274,7 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
     private bool CanEvaluateCurrentAnswer()
     {
         OpeningTrainingPosition? position = CurrentPosition;
-        if (position is null)
+        if (position is null || sessionController.IsScheduledReviewCompletionPending)
         {
             return false;
         }
@@ -1444,6 +1418,12 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
     private void SetPage(int pageIndex)
     {
         TrackAbandonmentIfLeavingStudy(pageIndex);
+        if (pageIndex == SelectionPageIndex)
+        {
+            briefingRecommendation = null;
+            ScheduledReviewMessage = null;
+        }
+
         if (!SetProperty(ref currentPageIndex, pageIndex, nameof(currentPageIndex)))
         {
             return;
@@ -2130,6 +2110,11 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
             vm.RaiseStudyNavigationStateChanged();
         }
 
+        public void OnScheduledReviewCompletionFailed()
+        {
+            vm.RaiseScheduledReviewStateChanged();
+        }
+
         public void OnSessionCompleted(
             TrainingSessionOutcomeSummary summary,
             OpeningTrainingSession? session,
@@ -2143,6 +2128,8 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
             int timeToFirstMoveSeconds,
             IReadOnlyList<OpeningTrainingAttemptResult> attempts)
         {
+            vm.ScheduledReviewMessage = null;
+            vm.RaiseScheduledReviewStateChanged();
             vm.RefreshTodayRecommendation();
             vm.LoadOverview();
 

@@ -579,4 +579,7 @@
   <data name="AnalysisWindowSummaryDiagnosis" xml:space="preserve"><value>Maior padrão: {0}, {1} vezes, perda média {2:0} cp. Momento mais caro: {3}.</value></data>
   <data name="AnalysisWindowPhaseSummarySeparator" xml:space="preserve"><value>, </value></data>
   <data name="AnalysisWindowPhaseSummaryItem" xml:space="preserve"><value>{0} {1} meios-lances</value></data>
+  <data name="OpeningTrainerRetryReviewCompletion" xml:space="preserve"><value>Tentar concluir a revisão novamente</value></data>
+  <data name="OpeningTrainerReviewCompletionPending" xml:space="preserve"><value>Sua resposta foi salva, mas a revisão ainda está pendente.</value></data>
+  <data name="OpeningTrainerReviewPositionUnavailable" xml:space="preserve"><value>A posição original está indisponível. A revisão continua pendente.</value></data>
 </root>

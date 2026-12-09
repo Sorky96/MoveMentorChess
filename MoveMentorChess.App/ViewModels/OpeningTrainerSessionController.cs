@@ -31,8 +31,11 @@ internal sealed class OpeningTrainerSessionController
     private DateTime? firstMoveUtc;
     private string? currentStartSource;
     private string? currentRecommendationId;
+    private OpeningTrainingScheduledAction? currentScheduledReview;
     private bool studyAbandonedTracked;
     private bool sessionResultSaved;
+    private OpeningTrainingSessionResult? savedCompletedResult;
+    private readonly Dictionary<(string PlayerKey, string ActionId), DateTime> pendingReviewCompletions = [];
     private readonly List<OpeningTrainingAttemptResult> currentSessionAttempts = [];
     private readonly HashSet<string> completedNextActionIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> scheduledActionIdsBySource = new(StringComparer.OrdinalIgnoreCase);
@@ -59,6 +62,13 @@ internal sealed class OpeningTrainerSessionController
     internal int HintUseCount => hintUseCount;
     internal string? CurrentRecommendationId => currentRecommendationId;
     internal string? CurrentStartSource => currentStartSource;
+    internal OpeningTrainingScheduledAction? CurrentScheduledReview => currentScheduledReview;
+    internal bool IsScheduledReviewCompletionPending
+        => savedCompletedResult is not null && currentScheduledReview is { } review && HasPendingReviewCompletion(review);
+    internal bool HasPendingReviewCompletions => pendingReviewCompletions.Count > 0;
+
+    internal bool HasPendingReviewCompletion(OpeningTrainingScheduledAction review)
+        => pendingReviewCompletions.ContainsKey(GetReviewCompletionKey(review));
     internal IReadOnlyList<OpeningTrainingAttemptResult> CurrentSessionAttempts => currentSessionAttempts;
 
     internal OpeningTrainingPosition? CurrentPosition
@@ -67,7 +77,7 @@ internal sealed class OpeningTrainerSessionController
             : guidedSession.Positions[currentStepIndex];
 
     internal bool CanUseDontKnow
-        => CurrentPosition is not null && !HasDontKnowAttemptForCurrentPosition();
+        => CurrentPosition is not null && !IsScheduledReviewCompletionPending && !HasDontKnowAttemptForCurrentPosition();
 
     internal bool HasSession => guidedSession is not null;
 
@@ -90,9 +100,11 @@ internal sealed class OpeningTrainerSessionController
         OpeningTrainingSession session,
         string startSource,
         string? recommendationId,
-        bool studyAbandonedTracked = false)
+        bool studyAbandonedTracked = false,
+        OpeningTrainingScheduledAction? scheduledReview = null)
     {
         guidedSession = session ?? throw new ArgumentNullException(nameof(session));
+        currentScheduledReview = scheduledReview;
         studyStartedUtc = workspaceService.UtcNow;
         firstMoveUtc = null;
         currentStartSource = startSource;
@@ -101,6 +113,7 @@ internal sealed class OpeningTrainerSessionController
             : null;
         this.studyAbandonedTracked = studyAbandonedTracked;
         sessionResultSaved = false;
+        savedCompletedResult = null;
         currentSessionAttempts.Clear();
         completedNextActionIds.Clear();
         scheduledActionIdsBySource.Clear();
@@ -193,7 +206,7 @@ internal sealed class OpeningTrainerSessionController
     internal EvaluateResult EvaluateMove(string submittedAnswer)
     {
         OpeningTrainingPosition? position = CurrentPosition;
-        if (position is null)
+        if (position is null || IsScheduledReviewCompletionPending)
         {
             return EvaluateResult.None;
         }
@@ -239,7 +252,7 @@ internal sealed class OpeningTrainerSessionController
     internal HintResult ShowNextHint(bool trackAsDontKnow = false)
     {
         OpeningTrainingPosition? position = CurrentPosition;
-        if (position is null)
+        if (position is null || IsScheduledReviewCompletionPending)
         {
             return HintResult.None;
         }
@@ -264,7 +277,7 @@ internal sealed class OpeningTrainerSessionController
     internal DontKnowResult UseDontKnow()
     {
         OpeningTrainingPosition? position = CurrentPosition;
-        if (position is null || HasDontKnowAttemptForCurrentPosition())
+        if (position is null || IsScheduledReviewCompletionPending || HasDontKnowAttemptForCurrentPosition())
         {
             return DontKnowResult.None;
         }
@@ -346,12 +359,23 @@ internal sealed class OpeningTrainerSessionController
     {
         int positionCount = guidedSession?.Positions.Count ?? 0;
         TrainingSessionOutcomeSummary summary = BuildOutcomeSummary(positionCount);
-        OpeningTrainingSessionResult? savedSessionResult = null;
 
         if (guidedSession is not null && !sessionResultSaved)
         {
-            sessionResultSaved = true;
-            savedSessionResult = workspaceService.SaveSessionResult(
+            OpeningTrainingScheduledAction? review = currentScheduledReview;
+            bool reviewSucceeded = review is not null
+                && guidedSession.Positions.Count == 1
+                && string.Equals(review.PlayerKey, guidedSession.PlayerKey, StringComparison.OrdinalIgnoreCase)
+                && MatchesScheduledReview(guidedSession.Positions[0], review)
+                && currentSessionAttempts.Any(attempt =>
+                    attempt.Score == OpeningTrainingScore.Correct
+                    && attempt.PositionId == guidedSession.Positions[0].PositionId);
+            if (reviewSucceeded)
+            {
+                completedNextActionIds.Add(review!.Id);
+            }
+
+            savedCompletedResult = workspaceService.SaveSessionResult(
                 guidedSession,
                 currentSessionAttempts,
                 OpeningTrainingSessionOutcome.Completed,
@@ -361,11 +385,54 @@ internal sealed class OpeningTrainerSessionController
                 GetTimeToFirstMoveSeconds(),
                 null,
                 completedNextActionIds.ToList());
+            sessionResultSaved = true;
+            if (reviewSucceeded)
+            {
+                pendingReviewCompletions[GetReviewCompletionKey(review!)] = savedCompletedResult.CompletedUtc;
+            }
+        }
+
+        if (IsScheduledReviewCompletionPending && !TryCloseReview(GetReviewCompletionKey(currentScheduledReview!)))
+        {
+            return;
         }
 
         scheduledActionIdsBySource.Clear();
-        callbacks.OnSessionCompleted(summary, guidedSession, savedSessionResult, currentRecommendationId, currentStartSource, completedSteps, wrongAttempts, hintUseCount, CountDontKnowAttempts(), GetTimeToFirstMoveSeconds(), currentSessionAttempts);
+        OpeningTrainingSessionResult? completedResult = savedCompletedResult;
+        savedCompletedResult = null;
+        callbacks.OnSessionCompleted(summary, guidedSession, completedResult, currentRecommendationId, currentStartSource, completedSteps, wrongAttempts, hintUseCount, CountDontKnowAttempts(), GetTimeToFirstMoveSeconds(), currentSessionAttempts);
     }
+
+    internal void RetryScheduledReviewCompletions()
+    {
+        foreach (var key in pendingReviewCompletions.Keys.ToArray())
+        {
+            TryCloseReview(key);
+        }
+    }
+
+    private bool TryCloseReview((string PlayerKey, string ActionId) key)
+    {
+        try
+        {
+            workspaceService.MarkScheduledActionCompleted(key.PlayerKey, key.ActionId, pendingReviewCompletions[key]);
+            pendingReviewCompletions.Remove(key);
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            callbacks.OnScheduledReviewCompletionFailed();
+            return false;
+        }
+    }
+
+    private static (string PlayerKey, string ActionId) GetReviewCompletionKey(OpeningTrainingScheduledAction review)
+        => (review.PlayerKey.Trim().ToLowerInvariant(), review.Id);
+
+    private static bool MatchesScheduledReview(OpeningTrainingPosition position, OpeningTrainingScheduledAction review)
+        => position.OpeningLineKey == review.LineKey
+            && (!review.BranchKey.HasValue || position.OpeningBranchKey == review.BranchKey)
+            && (!review.PositionKey.HasValue || position.OpeningPositionKey == review.PositionKey);
 
     private void ResetCounters()
     {
@@ -515,6 +582,8 @@ internal sealed class OpeningTrainerSessionController
         void OnStepLoaded(OpeningTrainingPosition? position, int stepIndex, OpeningTrainingSession? session);
 
         void OnStudyNavigationStateChanged();
+
+        void OnScheduledReviewCompletionFailed();
 
         void OnSessionCompleted(
             TrainingSessionOutcomeSummary summary,

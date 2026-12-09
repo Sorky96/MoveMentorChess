@@ -161,12 +161,12 @@ public sealed class OpeningTrainingNextActionService
             .OrderByDescending(attempt => attempt.Score == OpeningTrainingScore.Wrong)
             .ThenByDescending(attempt => attempt.RecordedUtc)
             .FirstOrDefault();
-        OpeningLineKey? lineKey = focusAttempt?.OpeningLineKey
-            ?? sessionResult.ReviewItems?.Select(item => item.OpeningLineKey).FirstOrDefault(key => key.HasValue);
-        OpeningBranchKey? branchKey = focusAttempt?.BranchKey
-            ?? sessionResult.ReviewItems?.Select(item => (OpeningBranchKey?)item.BranchKey).FirstOrDefault(key => key.HasValue);
-        OpeningPositionKey? positionKey = focusAttempt?.PositionKey
-            ?? sessionResult.ReviewItems?.Select(item => (OpeningPositionKey?)item.PositionKey).FirstOrDefault(key => key.HasValue);
+        OpeningReviewItem? focusReview = focusAttempt is null
+            ? sessionResult.ReviewItems?.FirstOrDefault(item => item.OpeningLineKey.HasValue)
+            : null;
+        OpeningLineKey? lineKey = focusAttempt?.OpeningLineKey ?? focusReview?.OpeningLineKey;
+        OpeningBranchKey? branchKey = focusAttempt?.BranchKey ?? focusReview?.BranchKey;
+        OpeningPositionKey? positionKey = focusAttempt?.PositionKey ?? focusReview?.PositionKey;
 
         return nextActions
             .Where(action => action.DelayMinutes > 0)
