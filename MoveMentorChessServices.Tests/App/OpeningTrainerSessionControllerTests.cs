@@ -82,6 +82,47 @@ public sealed class OpeningTrainerSessionControllerTests
     }
 
     [Fact]
+    public void RetryScheduledReviewCompletions_ClosesTheOriginalReminderAfterStartingAnotherStudy()
+    {
+        EmptyAnalysisStore store = new() { FailReviewCompletionOnce = true };
+        OpeningTrainerWorkspaceService workspace = new(store, store, store, historyStore: store);
+        CapturingCallbacks callbacks = new();
+        OpeningTrainerSessionController controller = new(workspace, callbacks);
+        OpeningTrainingPosition position = CreatePosition("review-position", []) with
+        {
+            OpeningBranchKey = new OpeningBranchKey("review-branch")
+        };
+        OpeningTrainingSession session = CreateSession(position);
+        OpeningTrainingScheduledAction review = new("reminder", session.PlayerKey, "prior-session",
+            TrainingNextActionKind.ReturnTomorrow, position.OpeningLineKey, position.OpeningBranchKey, position.OpeningPositionKey,
+            session.CreatedUtc.AddDays(-1), session.CreatedUtc, OpeningTrainingScheduledActionStatus.Pending);
+        controller.StartSession(session, "today_recommendation", position.OpeningLineKey.Value, scheduledReview: review);
+        Assert.True(controller.EvaluateMove("e2e4").Accepted);
+        controller.MoveNext();
+        OpeningTrainingSessionResult persisted = Assert.Single(store.SavedResults);
+
+        OpeningTrainingSession next = CreateSession(CreatePosition("next-study", []))
+            with { SessionId = "next-session", PlayerKey = "another-player" };
+        controller.TrackAbandonmentIfLeavingStudy(2, 0, 2, 3);
+        controller.StartSession(next, "manual", null);
+        Assert.False(controller.IsScheduledReviewCompletionPending);
+        Assert.True(controller.HasPendingReviewCompletions);
+        Assert.True(controller.HasPendingReviewCompletion(review));
+
+        controller.RetryScheduledReviewCompletions();
+        controller.RetryScheduledReviewCompletions();
+
+        Assert.False(controller.HasPendingReviewCompletions);
+        Assert.Equal("next-study", controller.CurrentPosition?.PositionId);
+        Assert.Empty(controller.CurrentSessionAttempts);
+        Assert.Null(callbacks.CompletedResult);
+        Assert.Same(persisted, Assert.Single(store.SavedResults));
+        Assert.Equal(1, store.ReviewSaveCalls);
+        Assert.Equal(2, store.ReminderCompletionCalls);
+        Assert.Equal((review.PlayerKey, review.Id, persisted.CompletedUtc), store.CompletedReminder);
+    }
+
+    [Fact]
     public void EvaluateMove_RestoresSelectedLineAfterReturningFromAnAlternative()
     {
         DirectoryInfo temp = Directory.CreateTempSubdirectory();

@@ -30,7 +30,7 @@
                        Foreground="#FFD88A"
                        TextWrapping="Wrap" />
             <Button IsVisible="{Binding CanRetryScheduledReviewCompletion}"
-                    Command="{Binding NextStepCommand}"
+                    Command="{Binding RetryScheduledReviewCompletionCommand}"
                     Content="{loc:Localize OpeningTrainerRetryReviewCompletion}" />
           </StackPanel>
 

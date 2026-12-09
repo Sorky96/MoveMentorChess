@@ -451,14 +451,16 @@ public sealed class OpeningTrainerWorkspaceService
             .Where(candidate => !action.BranchKey.HasValue || candidate.OpeningBranchKey == action.BranchKey)
             .Where(candidate => !action.PositionKey.HasValue || candidate.OpeningPositionKey == action.PositionKey)
             .FirstOrDefault(candidate => candidate.CandidateMoves.Count > 0 || candidate.AnswerOptions is { Count: > 0 });
-        if (position is null && action.BranchKey is { } branchKey && action.PositionKey is { } positionKey)
+        if (position is null && action.PositionKey is { } positionKey && HasSavedReviewTarget(action))
         {
-            // A rebuilt continuation keeps the selected branch key but may start several plies after it.
-            OpeningTrainingPosition? branchPrompt = session.Positions.FirstOrDefault(candidate =>
-                candidate.OpeningBranchKey == branchKey && candidate.Mode == OpeningTrainingMode.BranchAwareness);
-            if (branchPrompt is not null && HasSavedBranchContinuation(action))
+            // A continuation can leave the prepared line, with or without a selected branch.
+            OpeningTrainingPosition? branchPrompt = action.BranchKey is { } branchKey
+                ? session.Positions.FirstOrDefault(candidate =>
+                    candidate.OpeningBranchKey == branchKey && candidate.Mode == OpeningTrainingMode.BranchAwareness)
+                : null;
+            if (!action.BranchKey.HasValue || branchPrompt is not null)
             {
-                position = BuildScheduledBranchContinuation(branchPrompt, positionKey);
+                position = BuildSavedPositionPrompt(item, overview, strictness, positionKey, branchPrompt);
             }
         }
 
@@ -477,7 +479,7 @@ public sealed class OpeningTrainerWorkspaceService
         };
     }
 
-    private bool HasSavedBranchContinuation(OpeningTrainingScheduledAction action)
+    private bool HasSavedReviewTarget(OpeningTrainingScheduledAction action)
     {
         if (string.IsNullOrWhiteSpace(action.SessionId))
         {
@@ -503,9 +505,12 @@ public sealed class OpeningTrainerWorkspaceService
                 && item.PositionKey == action.PositionKey) == true;
     }
 
-    private OpeningTrainingPosition? BuildScheduledBranchContinuation(
-        OpeningTrainingPosition branchPrompt,
-        OpeningPositionKey positionKey)
+    private OpeningTrainingPosition? BuildSavedPositionPrompt(
+        OpeningLineCatalogItem item,
+        OpeningTrainerOverview overview,
+        OpeningTrainingStrictness strictness,
+        OpeningPositionKey positionKey,
+        OpeningTrainingPosition? branchPrompt)
     {
         if (positionKey.IsEmpty || openingTheory is null
             || !openingTheory.TryGetPositionByKey(positionKey.Value, out OpeningTheoryPosition? savedPosition)
@@ -522,7 +527,7 @@ public sealed class OpeningTrainerWorkspaceService
         }
 
         PlayerSide sideToMove = board.WhiteToMove ? PlayerSide.White : PlayerSide.Black;
-        if (!ShouldPromptForSide(sideToMove, ResolveStudySide(branchPrompt.RepertoireSide)))
+        if (!ShouldPromptForSide(sideToMove, ResolveStudySide(item.RepertoireSide)))
         {
             return null;
         }
@@ -538,9 +543,37 @@ public sealed class OpeningTrainerWorkspaceService
             return null;
         }
 
-        OpeningTrainingPosition prompt = BuildContinuationPrompt(
-            branchPrompt, positionKey, savedPosition.Fen, savedPosition.Ply, board.FullmoveNumber, sideToMove, moves, 0, 1)
-            with { Instruction = "Play the prepared repertoire move from this saved branch position." };
+        OpeningTheoryMove preferred = moves[0];
+        OpeningTrainingPosition prompt = new(
+            $"scheduled-position:{item.LineKey.Value}:{positionKey.Value}",
+            item.OpeningKey,
+            item.LineKey,
+            branchPrompt?.OpeningBranchKey,
+            positionKey,
+            OpeningTrainingMode.LineRecall,
+            branchPrompt?.SourceKind ?? OpeningTrainingSourceKind.OpeningWeakness,
+            item.Eco,
+            item.DisplayName,
+            savedPosition.Fen,
+            savedPosition.Ply,
+            board.FullmoveNumber,
+            sideToMove,
+            $"Play your {sideToMove} repertoire move for {item.DisplayName}.",
+            "Play the prepared repertoire move from this saved position.",
+            1,
+            item.RepertoireSide,
+            strictness,
+            branchPrompt?.ThemeLabel,
+            null,
+            preferred.MoveSan,
+            preferred.Idea?.ShortExplanation,
+            branchPrompt?.Tags ?? BuildSessionTags(item.Eco, null, null),
+            BuildContinuationMoveOptions(moves),
+            [],
+            new OpeningTrainingReference(string.Empty, sideToMove, "Theory", null, null, "Scheduled review", savedPosition.Ply, null),
+            item.LineKey.Value,
+            CoverageSummary: overview.Coverage,
+            OpponentReplyProfile: overview.OpponentReplyProfile);
         return prompt with { CoachHints = coachingService.BuildHints(prompt) };
     }
 
@@ -902,19 +935,8 @@ public sealed class OpeningTrainerWorkspaceService
         return positions;
     }
 
-    private static OpeningTrainingPosition BuildContinuationPrompt(
-        OpeningTrainingPosition template,
-        OpeningPositionKey currentPositionKey,
-        string currentFen,
-        int currentPly,
-        int currentMoveNumber,
-        PlayerSide sideToMove,
-        IReadOnlyList<OpeningTheoryMove> theoryMoves,
-        int index,
-        int priority)
-    {
-        OpeningTheoryMove preferred = theoryMoves[0];
-        IReadOnlyList<OpeningTrainingMoveOption> candidateMoves = theoryMoves
+    private static List<OpeningTrainingMoveOption> BuildContinuationMoveOptions(IReadOnlyList<OpeningTheoryMove> theoryMoves)
+        => theoryMoves
             .Select((move, moveIndex) => new OpeningTrainingMoveOption(
                 move.MoveSan,
                 move.MoveUci,
@@ -927,6 +949,18 @@ public sealed class OpeningTrainerWorkspaceService
                 move.ToOpeningPositionKey))
             .ToList();
 
+    private static OpeningTrainingPosition BuildContinuationPrompt(
+        OpeningTrainingPosition template,
+        OpeningPositionKey currentPositionKey,
+        string currentFen,
+        int currentPly,
+        int currentMoveNumber,
+        PlayerSide sideToMove,
+        IReadOnlyList<OpeningTheoryMove> theoryMoves,
+        int index,
+        int priority)
+    {
+        OpeningTheoryMove preferred = theoryMoves[0];
         return new OpeningTrainingPosition(
             $"continuation:{template.OpeningLineKey.Value}:{currentPositionKey.Value}:{index}",
             template.OpeningKey,
@@ -951,7 +985,7 @@ public sealed class OpeningTrainerWorkspaceService
             preferred.MoveSan,
             preferred.Idea?.ShortExplanation,
             template.Tags.Concat(["branch-continuation"]).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-            candidateMoves,
+            BuildContinuationMoveOptions(theoryMoves),
             [],
             new OpeningTrainingReference(
                 template.Reference.GameFingerprint,

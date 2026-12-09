@@ -9,21 +9,46 @@ public sealed partial class OpeningTrainerWindowViewModel
 
     public string? ScheduledReviewMessage
     {
-        get => scheduledReviewMessage;
+        get => CanRetryScheduledReviewCompletion
+            ? Localizer.Text(LocalizedStrings.OpeningTrainerReviewCompletionPending)
+            : scheduledReviewMessage;
         private set
         {
             if (SetProperty(ref scheduledReviewMessage, value))
             {
                 OnPropertyChanged(nameof(HasScheduledReviewMessage));
-                OnPropertyChanged(nameof(CanRetryScheduledReviewCompletion));
             }
         }
     }
 
     public bool HasScheduledReviewMessage => !string.IsNullOrEmpty(ScheduledReviewMessage);
 
-    public bool CanRetryScheduledReviewCompletion
-        => HasScheduledReviewMessage && sessionController.IsScheduledReviewCompletionPending;
+    public bool CanRetryScheduledReviewCompletion => sessionController.HasPendingReviewCompletions;
+
+    public RelayCommand RetryScheduledReviewCompletionCommand { get; }
+
+    private void RetryScheduledReviewCompletion()
+    {
+        if (IsStudyPageVisible && sessionController.IsScheduledReviewCompletionPending)
+        {
+            sessionController.MoveNext();
+        }
+        else
+        {
+            sessionController.RetryScheduledReviewCompletions();
+            RefreshTodayRecommendation();
+        }
+
+        RaiseScheduledReviewStateChanged();
+    }
+
+    private void RaiseScheduledReviewStateChanged()
+    {
+        OnPropertyChanged(nameof(CanRetryScheduledReviewCompletion));
+        OnPropertyChanged(nameof(ScheduledReviewMessage));
+        OnPropertyChanged(nameof(HasScheduledReviewMessage));
+        RetryScheduledReviewCompletionCommand.RaiseCanExecuteChanged();
+    }
 
     private void StartRecommendedStudy()
     {

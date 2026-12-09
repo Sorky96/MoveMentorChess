@@ -84,6 +84,7 @@ public sealed partial class OpeningTrainerWindowViewModel : ViewModelBase
         DontKnowCommand = new RelayCommand(UseDontKnow, () => CanUseDontKnow);
         RevealStudyReferenceCommand = new RelayCommand(RevealStudyReference, () => CanRevealStudyReference);
         EvaluateMoveCommand = new RelayCommand(EvaluateMove, CanEvaluateCurrentAnswer);
+        RetryScheduledReviewCompletionCommand = new RelayCommand(RetryScheduledReviewCompletion, () => CanRetryScheduledReviewCompletion);
         NextStepCommand = new RelayCommand(MoveNext, () => guidedSession is not null && currentStepIndex < guidedSession.Positions.Count);
         PreviousStepCommand = new RelayCommand(MovePrevious, () => guidedSession is not null && currentStepIndex > 0);
         RestartStudyCommand = new RelayCommand(RestartStudy, () => SelectedOpening is not null && overview is not null);
@@ -1109,6 +1110,12 @@ public sealed partial class OpeningTrainerWindowViewModel : ViewModelBase
             return;
         }
 
+        if (scheduledReview is not null && sessionController.HasPendingReviewCompletion(scheduledReview))
+        {
+            RetryScheduledReviewCompletion();
+            return;
+        }
+
         OpeningTrainingSession? session = scheduledReview is null
             ? workspaceService.BuildGuidedStudySession(SelectedOpening, overview, PlayerKey, SelectedStrictness, specialMode, target)
             : workspaceService.BuildScheduledReviewSession(SelectedOpening, overview, PlayerKey, SelectedStrictness, scheduledReview);
@@ -2105,7 +2112,7 @@ public sealed partial class OpeningTrainerWindowViewModel : ViewModelBase
 
         public void OnScheduledReviewCompletionFailed()
         {
-            vm.ScheduledReviewMessage = Localizer.Text(LocalizedStrings.OpeningTrainerReviewCompletionPending);
+            vm.RaiseScheduledReviewStateChanged();
         }
 
         public void OnSessionCompleted(
@@ -2122,6 +2129,7 @@ public sealed partial class OpeningTrainerWindowViewModel : ViewModelBase
             IReadOnlyList<OpeningTrainingAttemptResult> attempts)
         {
             vm.ScheduledReviewMessage = null;
+            vm.RaiseScheduledReviewStateChanged();
             vm.RefreshTodayRecommendation();
             vm.LoadOverview();
 

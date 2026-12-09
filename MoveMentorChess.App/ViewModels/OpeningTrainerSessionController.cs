@@ -35,7 +35,7 @@ internal sealed class OpeningTrainerSessionController
     private bool studyAbandonedTracked;
     private bool sessionResultSaved;
     private OpeningTrainingSessionResult? savedCompletedResult;
-    private string? pendingScheduledReviewCompletionId;
+    private readonly Dictionary<(string PlayerKey, string ActionId), DateTime> pendingReviewCompletions = [];
     private readonly List<OpeningTrainingAttemptResult> currentSessionAttempts = [];
     private readonly HashSet<string> completedNextActionIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> scheduledActionIdsBySource = new(StringComparer.OrdinalIgnoreCase);
@@ -63,7 +63,12 @@ internal sealed class OpeningTrainerSessionController
     internal string? CurrentRecommendationId => currentRecommendationId;
     internal string? CurrentStartSource => currentStartSource;
     internal OpeningTrainingScheduledAction? CurrentScheduledReview => currentScheduledReview;
-    internal bool IsScheduledReviewCompletionPending => pendingScheduledReviewCompletionId is not null;
+    internal bool IsScheduledReviewCompletionPending
+        => savedCompletedResult is not null && currentScheduledReview is { } review && HasPendingReviewCompletion(review);
+    internal bool HasPendingReviewCompletions => pendingReviewCompletions.Count > 0;
+
+    internal bool HasPendingReviewCompletion(OpeningTrainingScheduledAction review)
+        => pendingReviewCompletions.ContainsKey(GetReviewCompletionKey(review));
     internal IReadOnlyList<OpeningTrainingAttemptResult> CurrentSessionAttempts => currentSessionAttempts;
 
     internal OpeningTrainingPosition? CurrentPosition
@@ -109,7 +114,6 @@ internal sealed class OpeningTrainerSessionController
         this.studyAbandonedTracked = studyAbandonedTracked;
         sessionResultSaved = false;
         savedCompletedResult = null;
-        pendingScheduledReviewCompletionId = null;
         currentSessionAttempts.Clear();
         completedNextActionIds.Clear();
         scheduledActionIdsBySource.Clear();
@@ -382,21 +386,15 @@ internal sealed class OpeningTrainerSessionController
                 null,
                 completedNextActionIds.ToList());
             sessionResultSaved = true;
-            pendingScheduledReviewCompletionId = reviewSucceeded ? review!.Id : null;
+            if (reviewSucceeded)
+            {
+                pendingReviewCompletions[GetReviewCompletionKey(review!)] = savedCompletedResult.CompletedUtc;
+            }
         }
 
-        if (savedCompletedResult is { } savedResult && pendingScheduledReviewCompletionId is { } actionId)
+        if (IsScheduledReviewCompletionPending && !TryCloseReview(GetReviewCompletionKey(currentScheduledReview!)))
         {
-            try
-            {
-                workspaceService.MarkScheduledActionCompleted(savedResult.PlayerKey, actionId, savedResult.CompletedUtc);
-                pendingScheduledReviewCompletionId = null;
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
-            {
-                callbacks.OnScheduledReviewCompletionFailed();
-                return;
-            }
+            return;
         }
 
         scheduledActionIdsBySource.Clear();
@@ -404,6 +402,32 @@ internal sealed class OpeningTrainerSessionController
         savedCompletedResult = null;
         callbacks.OnSessionCompleted(summary, guidedSession, completedResult, currentRecommendationId, currentStartSource, completedSteps, wrongAttempts, hintUseCount, CountDontKnowAttempts(), GetTimeToFirstMoveSeconds(), currentSessionAttempts);
     }
+
+    internal void RetryScheduledReviewCompletions()
+    {
+        foreach (var key in pendingReviewCompletions.Keys.ToArray())
+        {
+            TryCloseReview(key);
+        }
+    }
+
+    private bool TryCloseReview((string PlayerKey, string ActionId) key)
+    {
+        try
+        {
+            workspaceService.MarkScheduledActionCompleted(key.PlayerKey, key.ActionId, pendingReviewCompletions[key]);
+            pendingReviewCompletions.Remove(key);
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            callbacks.OnScheduledReviewCompletionFailed();
+            return false;
+        }
+    }
+
+    private static (string PlayerKey, string ActionId) GetReviewCompletionKey(OpeningTrainingScheduledAction review)
+        => (review.PlayerKey.Trim().ToLowerInvariant(), review.Id);
 
     private static bool MatchesScheduledReview(OpeningTrainingPosition position, OpeningTrainingScheduledAction review)
         => position.OpeningLineKey == review.LineKey

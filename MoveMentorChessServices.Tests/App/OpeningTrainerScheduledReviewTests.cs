@@ -158,6 +158,50 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void SavedPositionWithoutBranch_CanBeRebuiltOffTheMainLineOnlyWithMatchingHistory(bool matchingHistory)
+    {
+        Assert.True(workspace.TryGetOverview(line, Player, out OpeningTrainerOverview? overview));
+        ChessGame board = new();
+        board.ApplyPgn("1. e4 c5 2. c3 Nf6");
+        OpeningPositionKey savedPosition = OpeningPositionKeyBuilder.BuildKey(board.GetFen());
+        Assert.Contains(overview!.MainLine, move => move.FromPositionKey == savedPosition);
+        OpeningTrainerOverview changed = overview with
+        {
+            MainLine = overview.MainLine.TakeWhile(move => move.FromPositionKey != savedPosition).ToList()
+        };
+
+        OpeningTrainingScheduledAction action = Schedule("position-only", savedPosition);
+        store.SaveOpeningTrainingSessionResult(new OpeningTrainingSessionResult
+        {
+            SessionId = action.SessionId,
+            PlayerKey = Player,
+            CompletedUtc = Now.AddDays(-1),
+            Attempts = [new OpeningTrainingRecordedAttempt
+            {
+                OpeningLineKey = line.LineKey,
+                PositionKey = matchingHistory ? savedPosition : target
+            }]
+        });
+
+        OpeningTrainingSession? result = workspace.BuildScheduledReviewSession(
+            line, changed, Player, OpeningTrainingStrictness.BookFlexible, action);
+        if (!matchingHistory)
+        {
+            Assert.Null(result);
+            return;
+        }
+
+        OpeningTrainingPosition prompt = Assert.Single(Assert.IsType<OpeningTrainingSession>(result).Positions);
+        Assert.Equal(savedPosition, OpeningPositionKeyBuilder.BuildKey(prompt.Fen));
+        Assert.Equal(line.LineKey, prompt.OpeningLineKey);
+        Assert.Null(prompt.OpeningBranchKey);
+        Assert.Equal(PlayerSide.White, prompt.SideToMove);
+        Assert.Equal(OpeningTrainingScore.Correct, workspace.Evaluate(prompt, "e4e5").Score);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Today_RequiresTheExactBranchPositionInThePlayersOwnSession(bool foreignSession)
     {
         Assert.True(workspace.TryGetOverview(line, Player, out OpeningTrainerOverview? overview));
@@ -236,6 +280,40 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         Assert.True(trainer.HasScheduledReviewMessage);
         Assert.Equal(review.Id, Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
         Assert.Equal(review.SessionId, Assert.Single(store.ListOpeningTrainingSessionResults(Player)).SessionId);
+    }
+
+    [Fact]
+    public void ReviewRetryStaysAvailableAfterLeavingAndStartingDifferentStudy()
+    {
+        store.SaveOpeningTrainingScheduledActions(Player, [Schedule("retry", target)]);
+        OpeningTrainerWorkspaceService failingWorkspace = new(
+            store, store, store, store, new FailFirstReviewCompletion(store), null, new FixedClock());
+        OpeningTrainerWindowViewModel trainer = new(failingWorkspace) { AdvancedPlayerKey = Player, SelectedSide = RepertoireSide.White };
+        StartToday(trainer, viaBriefing: false);
+        trainer.MoveInput = "c2c3";
+        trainer.EvaluateMoveCommand.Execute(null);
+
+        Assert.True(trainer.HasScheduledReviewMessage);
+        Assert.True(trainer.RetryScheduledReviewCompletionCommand.CanExecute(null));
+        Assert.Single(store.ListOpeningTrainingSessionResults(Player));
+
+        trainer.GoToSelectionCommand.Execute(null);
+        Assert.True(trainer.IsSelectionPageVisible);
+        Assert.True(trainer.CanRetryScheduledReviewCompletion);
+        trainer.StartGuidedStudyCommand.Execute(null);
+        Assert.True(trainer.IsStudyPageVisible);
+        Assert.True(trainer.HasScheduledReviewMessage);
+        OpeningPositionKey current = OpeningPositionKeyBuilder.BuildKey(trainer.PreviewFen);
+        Assert.NotEqual(target, current);
+
+        trainer.RetryScheduledReviewCompletionCommand.Execute(null);
+
+        Assert.True(trainer.IsStudyPageVisible);
+        Assert.Equal(current, OpeningPositionKeyBuilder.BuildKey(trainer.PreviewFen));
+        Assert.False(trainer.CanRetryScheduledReviewCompletion);
+        Assert.False(trainer.HasScheduledReviewMessage);
+        Assert.Empty(store.ListDueOpeningTrainingScheduledActions(Player, Now));
+        Assert.Single(store.ListOpeningTrainingSessionResults(Player));
     }
 
     [Theory]
@@ -349,6 +427,31 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
             Now.AddDays(-1), Now.AddMinutes(-1), OpeningTrainingScheduledActionStatus.Pending, Priority: priority);
 
     public void Dispose() => temp.Delete(recursive: true);
+
+    private sealed class FailFirstReviewCompletion(SqliteAnalysisStore store) : IOpeningTrainingHistoryStore
+    {
+        private bool failed;
+
+        public void SaveOpeningTrainingSessionResult(OpeningTrainingSessionResult result)
+            => store.SaveOpeningTrainingSessionResult(result);
+
+        public IReadOnlyList<OpeningTrainingSessionResult> ListOpeningTrainingSessionResults(string? playerKey = null, int limit = 200)
+            => store.ListOpeningTrainingSessionResults(playerKey, limit);
+
+        public IReadOnlyList<OpeningTrainingScheduledAction> ListDueOpeningTrainingScheduledActions(string? playerKey, DateTime nowUtc, int limit = 50)
+            => store.ListDueOpeningTrainingScheduledActions(playerKey, nowUtc, limit);
+
+        public void MarkOpeningTrainingScheduledActionCompleted(string playerKey, string actionId, DateTime completedUtc)
+        {
+            if (!failed)
+            {
+                failed = true;
+                throw new InvalidOperationException("Simulated SQLite busy error.");
+            }
+
+            store.MarkOpeningTrainingScheduledActionCompleted(playerKey, actionId, completedUtc);
+        }
+    }
 
     private sealed class FixedClock : IClock
     {
