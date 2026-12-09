@@ -153,7 +153,7 @@ public sealed class OpeningTrainerWorkspaceService
             return false;
         }
 
-        if (!openingTheory.TryGetOpeningOverview(item.LineKey, item.RepertoireSide, 12, out OpeningTrainerOverview? baseOverview)
+        if (!openingTheory.TryGetOpeningOverview(item, 12, out OpeningTrainerOverview? baseOverview)
             || baseOverview is null)
         {
             return false;
@@ -412,6 +412,18 @@ public sealed class OpeningTrainerWorkspaceService
             || completedPosition.AnswerKind != OpeningTrainingAnswerKind.Move
             || completedPositionIndex < 0
             || completedPositionIndex >= session.Positions.Count)
+        {
+            return session;
+        }
+
+        // A correct reference move should continue the selected line, not switch to the book's most frequent reply.
+        if (completedPosition.Mode == OpeningTrainingMode.LineRecall
+            && result.Score == OpeningTrainingScore.Correct
+            && !string.IsNullOrWhiteSpace(result.ResolvedUci)
+            && completedPosition.CandidateMoves.Any(move =>
+                move.IsPreferred
+                && move.ReferenceKind == OpeningLineRecallReferenceKind.ReferenceLine
+                && string.Equals(move.Uci, result.ResolvedUci, StringComparison.OrdinalIgnoreCase)))
         {
             return session;
         }

@@ -68,7 +68,28 @@ public sealed class OpeningTheoryQueryService
 
         OpeningLineCatalogItem? line = store.ListOpeningLines(limit: 500)
             .FirstOrDefault(item => item.LineKey == lineKey);
-        if (line is null || !IsLineEcoConsistent(line))
+        if (line is null)
+        {
+            overview = null;
+            return false;
+        }
+
+        return TryBuildOpeningOverview(line, repertoireSide, maxDepth, out overview);
+    }
+
+    public bool TryGetOpeningOverview(
+        OpeningLineCatalogItem line,
+        int maxDepth,
+        out OpeningTrainerOverview? overview)
+        => TryBuildOpeningOverview(line, line.RepertoireSide, maxDepth, out overview);
+
+    private bool TryBuildOpeningOverview(
+        OpeningLineCatalogItem line,
+        RepertoireSide repertoireSide,
+        int maxDepth,
+        out OpeningTrainerOverview? overview)
+    {
+        if (line.LineKey.IsEmpty || line.RootPositionKey.IsEmpty || !IsLineEcoConsistent(line))
         {
             overview = null;
             return false;
