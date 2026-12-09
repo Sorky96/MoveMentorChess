@@ -1307,6 +1307,49 @@ public sealed class SqliteAnalysisStoreTests
         Assert.Equal(2, new SqliteAnalysisStore(files.LocalDatabasePath).ListImportedGames().Count);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \t\r\n")]
+    public void AnalysisStoreProvider_RejectsBlankBundledSeedVersionAndPreservesLocalData(string version)
+    {
+        using TempDatabaseDirectory files = new();
+        FakeOpeningSeedRuntimeEnvironment environment = new(files.Root);
+        string seedPath = OpeningSeedBootstrapper.GetDefaultBundledSeedPath(environment);
+        Directory.CreateDirectory(Path.GetDirectoryName(seedPath)!);
+        environment.AddFile(seedPath, DateTime.UnixEpoch);
+        SqliteAnalysisStore seed = new(seedPath);
+        seed.ReplaceOpeningTree(BuildOpeningTree(OpeningImportGameThreePgn));
+        seed.SetOpeningSeedVersion("replacement");
+        using (SqliteDatabase database = new(seedPath))
+        {
+            database.ExecuteNonQuery(
+                "UPDATE app_metadata SET value = ?1 WHERE key = 'opening_tree_seed_version';",
+                statement => statement.BindText(1, version));
+        }
+
+        SqliteAnalysisStore initial = new(files.LocalDatabasePath);
+        initial.SaveImportedGame(PgnGameParser.Parse(GameOnePgn));
+        initial.ReplaceOpeningTree(BuildOpeningTree(OpeningImportGameOnePgn));
+        initial.SetOpeningSeedVersion("last-good");
+        initial.SaveOpeningTrainingSessionResult(new OpeningTrainingSessionResult
+        {
+            SessionId = "saved-training-session",
+            PlayerKey = "player"
+        });
+
+        SqliteAnalysisStore store = Assert.IsType<SqliteAnalysisStore>(
+            AnalysisStoreProvider.CreateStoreSafely(files.LocalDatabasePath, environment));
+
+        string start = OpeningPositionKeyBuilder.BuildKey(new ChessGame().GetFen()).Value;
+        Assert.Equal("last-good", store.GetOpeningSeedVersion());
+        Assert.Equal("e2e4", Assert.Single(store.GetOpeningMovesByPositionKey(start)).MoveUci);
+        Assert.Same(store, PersistenceOpeningTheorySourceResolver.ResolveTheoryStore(store, environment));
+        Assert.Single(store.ListImportedGames());
+        Assert.Equal("saved-training-session", Assert.Single(store.ListOpeningTrainingSessionResults("player")).SessionId);
+        store.SaveImportedGame(PgnGameParser.Parse(GameTwoPgn));
+        Assert.Equal(2, new SqliteAnalysisStore(files.LocalDatabasePath).ListImportedGames().Count);
+    }
+
     [Fact]
     public void OpeningSeedBootstrapper_RollsBackTheTreeWhenWritingTheSeedVersionFails()
     {

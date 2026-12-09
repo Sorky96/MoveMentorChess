@@ -41,8 +41,14 @@ public sealed class OpeningSeedBootstrapper
         SqliteAnalysisStore bundledSeedStore = new(
             bundledSeedPath,
             applyDerivedAnalysisDataVersionPolicy: false);
+        string? bundledVersion = bundledSeedStore.GetOpeningSeedVersion();
+        if (bundledVersion is not null && string.IsNullOrWhiteSpace(bundledVersion))
+        {
+            throw new InvalidOperationException("The bundled opening seed has a blank version.");
+        }
+
+        string seedVersion = bundledVersion ?? BuildFallbackSeedVersion();
         localStore ??= new SqliteAnalysisStore(localDatabasePath);
-        string seedVersion = bundledSeedStore.GetOpeningSeedVersion() ?? BuildFallbackSeedVersion();
         OpeningTreeStoreSummary localSummary = localStore.GetOpeningTreeSummary();
 
         if (string.Equals(localStore.GetOpeningSeedVersion(), seedVersion, StringComparison.Ordinal)

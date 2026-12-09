@@ -59,6 +59,12 @@ internal static class PersistenceOpeningTheorySourceResolver
             try
             {
                 SqliteAnalysisStore seedStore = new(seedPath, applyDerivedAnalysisDataVersionPolicy: false);
+                string? seedVersion = seedStore.GetOpeningSeedVersion();
+                if (seedVersion is not null && string.IsNullOrWhiteSpace(seedVersion))
+                {
+                    throw new InvalidOperationException("The bundled opening seed has a blank version.");
+                }
+
                 OpeningTreeStoreSummary summary = seedStore.GetOpeningTreeSummary();
                 if (summary.NodeCount == 0 || summary.EdgeCount == 0)
                 {
