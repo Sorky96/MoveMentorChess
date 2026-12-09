@@ -1278,6 +1278,77 @@ public sealed class SqliteAnalysisStoreTests
     }
 
     [Fact]
+    public void AnalysisStoreProvider_StillOpensLocalSavedDataWhenTheBundledSeedIsCorrupt()
+    {
+        using TempDatabaseDirectory files = new();
+        FakeOpeningSeedRuntimeEnvironment environment = new(files.Root);
+        string seedPath = OpeningSeedBootstrapper.GetDefaultBundledSeedPath(environment);
+        Directory.CreateDirectory(Path.GetDirectoryName(seedPath)!);
+        File.WriteAllText(seedPath, "This is not a SQLite database.");
+        environment.AddFile(seedPath, DateTime.UnixEpoch);
+        SqliteAnalysisStore initial = new(files.LocalDatabasePath);
+        initial.SaveImportedGame(PgnGameParser.Parse(GameOnePgn));
+        initial.ReplaceOpeningTree(BuildOpeningTree(OpeningImportGameOnePgn));
+        initial.SetOpeningSeedVersion("last-good");
+        initial.SaveOpeningTrainingSessionResult(new OpeningTrainingSessionResult
+        {
+            SessionId = "saved-training-session",
+            PlayerKey = "player"
+        });
+
+        SqliteAnalysisStore store = Assert.IsType<SqliteAnalysisStore>(
+            AnalysisStoreProvider.CreateStoreSafely(files.LocalDatabasePath, environment));
+
+        Assert.Single(store.ListImportedGames());
+        Assert.Equal("saved-training-session", Assert.Single(store.ListOpeningTrainingSessionResults("player")).SessionId);
+        Assert.Equal("last-good", store.GetOpeningSeedVersion());
+        Assert.True(store.GetOpeningTreeSummary().EdgeCount > 0);
+        store.SaveImportedGame(PgnGameParser.Parse(GameTwoPgn));
+        Assert.Equal(2, new SqliteAnalysisStore(files.LocalDatabasePath).ListImportedGames().Count);
+    }
+
+    [Fact]
+    public void OpeningSeedBootstrapper_RollsBackTheTreeWhenWritingTheSeedVersionFails()
+    {
+        using TempDatabaseDirectory files = new();
+        string seedPath = Path.Join(files.Root, "seed.db");
+        SqliteAnalysisStore seed = new(seedPath);
+        seed.ReplaceOpeningTree(BuildOpeningTree(OpeningImportGameThreePgn));
+        seed.SetOpeningSeedVersion("replacement");
+        SqliteAnalysisStore local = new(files.LocalDatabasePath);
+        local.ReplaceOpeningTree(BuildOpeningTree(OpeningImportGameOnePgn));
+        local.SetOpeningSeedVersion("last-good");
+
+        using (SqliteDatabase database = new(files.LocalDatabasePath))
+        {
+            database.ExecuteNonQuery("""
+                CREATE TRIGGER reject_seed_version BEFORE UPDATE ON app_metadata
+                WHEN OLD.key = 'opening_tree_seed_version'
+                BEGIN SELECT RAISE(ABORT, 'seed version write rejected'); END;
+                """);
+        }
+
+        OpeningSeedBootstrapper bootstrapper = new(files.LocalDatabasePath, seedPath);
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => bootstrapper.EnsureSeedImported());
+        Assert.Contains("seed version write rejected", error.Message, StringComparison.Ordinal);
+
+        SqliteAnalysisStore reopened = new(files.LocalDatabasePath);
+        string start = OpeningPositionKeyBuilder.BuildKey(new ChessGame().GetFen()).Value;
+        Assert.Equal("last-good", reopened.GetOpeningSeedVersion());
+        Assert.Equal("e2e4", Assert.Single(reopened.GetOpeningMovesByPositionKey(start)).MoveUci);
+
+        using (SqliteDatabase database = new(files.LocalDatabasePath))
+        {
+            database.ExecuteNonQuery("DROP TRIGGER reject_seed_version;");
+        }
+
+        Assert.True(bootstrapper.EnsureSeedImported().Imported);
+        Assert.Equal("replacement", reopened.GetOpeningSeedVersion());
+        Assert.Equal("d2d4", Assert.Single(reopened.GetOpeningMovesByPositionKey(start)).MoveUci);
+        Assert.False(bootstrapper.EnsureSeedImported().Imported);
+    }
+
+    [Fact]
     public void OpeningSeedBootstrapper_DefaultBundledSeedPathUsesRuntimeEnvironment()
     {
         FakeOpeningSeedRuntimeEnvironment environment = new(@"C:\app-root");
@@ -1349,6 +1420,16 @@ public sealed class SqliteAnalysisStoreTests
     private static string CreateTempDatabasePath()
     {
         return Path.Combine(Path.GetTempPath(), $"MoveMentorChessServices-store-{Guid.NewGuid():N}.db");
+    }
+
+    private sealed class TempDatabaseDirectory : IDisposable
+    {
+        private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory();
+
+        public string Root => directory.FullName;
+        public string LocalDatabasePath => Path.Join(Root, "local.db");
+
+        public void Dispose() => directory.Delete(recursive: true);
     }
 
     private sealed class FixedClock(DateTime utcNow) : IClock

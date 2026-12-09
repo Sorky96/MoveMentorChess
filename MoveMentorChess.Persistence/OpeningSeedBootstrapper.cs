@@ -29,6 +29,9 @@ public sealed class OpeningSeedBootstrapper
     }
 
     public OpeningSeedBootstrapResult EnsureSeedImported()
+        => EnsureSeedImported(null);
+
+    internal OpeningSeedBootstrapResult EnsureSeedImported(SqliteAnalysisStore? localStore)
     {
         if (!runtimeEnvironment.FileExists(bundledSeedPath))
         {
@@ -38,7 +41,7 @@ public sealed class OpeningSeedBootstrapper
         SqliteAnalysisStore bundledSeedStore = new(
             bundledSeedPath,
             applyDerivedAnalysisDataVersionPolicy: false);
-        SqliteAnalysisStore localStore = new(localDatabasePath);
+        localStore ??= new SqliteAnalysisStore(localDatabasePath);
         string seedVersion = bundledSeedStore.GetOpeningSeedVersion() ?? BuildFallbackSeedVersion();
         OpeningTreeStoreSummary localSummary = localStore.GetOpeningTreeSummary();
 
@@ -55,8 +58,7 @@ public sealed class OpeningSeedBootstrapper
             return new OpeningSeedBootstrapResult(true, false, seedVersion, localSummary);
         }
 
-        localStore.ReplaceOpeningTree(tree);
-        localStore.SetOpeningSeedVersion(seedVersion);
+        localStore.ReplaceOpeningTreeWithSeedVersion(tree, seedVersion);
         OpeningTreeStoreSummary importedSummary = localStore.GetOpeningTreeSummary();
         return new OpeningSeedBootstrapResult(true, true, seedVersion, importedSummary);
     }

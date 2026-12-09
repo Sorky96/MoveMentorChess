@@ -41,17 +41,16 @@ public sealed class PersistenceOpeningTheorySourceResolverTests
     {
         string localDatabasePath = CreateTempDatabasePath();
         string seedRoot = Path.Join(Path.GetTempPath(), $"MoveMentorChessServices-seed-{Guid.NewGuid():N}");
-        string seedDirectory = Path.Join(seedRoot, "OpeningSeed");
-        string seedPath = Path.Join(seedDirectory, "opening-seed.db");
         FakeOpeningSeedRuntimeEnvironment environment = new(seedRoot);
+        string seedPath = OpeningSeedBootstrapper.GetDefaultBundledSeedPath(environment);
 
         try
         {
-            Directory.CreateDirectory(seedDirectory);
+            Directory.CreateDirectory(Path.GetDirectoryName(seedPath)!);
             SqliteAnalysisStore localStore = new(localDatabasePath);
             localStore.ReplaceOpeningTree(CreateSingleNodeTree(StartFen));
             SqliteAnalysisStore seedStore = new(seedPath);
-            seedStore.ReplaceOpeningTree(CreateSingleNodeTree(E4Fen));
+            seedStore.ReplaceOpeningTree(CreateSeedTree());
             environment.AddFile(seedPath, new DateTime(2026, 6, 1, 16, 0, 0, DateTimeKind.Utc));
 
             OpeningTheoryQueryService service = PersistenceOpeningTheorySourceResolver.Create((IOpeningTheoryStore)localStore, environment);
@@ -76,21 +75,21 @@ public sealed class PersistenceOpeningTheorySourceResolverTests
     {
         string localDatabasePath = CreateTempDatabasePath();
         string seedRoot = Path.Join(Path.GetTempPath(), $"MoveMentorChessServices-seed-{Guid.NewGuid():N}");
-        string seedDirectory = Path.Join(seedRoot, "OpeningSeed");
-        string seedPath = Path.Join(seedDirectory, "opening-seed.db");
         FakeOpeningSeedRuntimeEnvironment environment = new(seedRoot);
+        string seedPath = OpeningSeedBootstrapper.GetDefaultBundledSeedPath(environment);
 
         try
         {
-            Directory.CreateDirectory(seedDirectory);
+            Directory.CreateDirectory(Path.GetDirectoryName(seedPath)!);
             SqliteAnalysisStore localStore = new(localDatabasePath);
             SqliteAnalysisStore seedStore = new(seedPath);
-            seedStore.ReplaceOpeningTree(CreateSingleNodeTree(E4Fen));
+            seedStore.ReplaceOpeningTree(CreateSeedTree());
             environment.AddFile(seedPath, new DateTime(2026, 6, 1, 16, 0, 0, DateTimeKind.Utc));
 
             IOpeningTheoryStore first = PersistenceOpeningTheorySourceResolver.ResolveTheoryStore(localStore, environment);
             IOpeningTheoryStore second = PersistenceOpeningTheorySourceResolver.ResolveTheoryStore(localStore, environment);
 
+            Assert.NotSame(localStore, first);
             Assert.Same(first, second);
         }
         finally
@@ -102,6 +101,78 @@ public sealed class PersistenceOpeningTheorySourceResolverTests
                 Directory.Delete(seedRoot, recursive: true);
             }
         }
+    }
+
+    [Theory]
+    [InlineData("corrupt")]
+    [InlineData("schema-only")]
+    [InlineData("node-only")]
+    public void ResolveTheoryStore_FallsBackLocallyWithoutReusingAnUnrelatedCachedSeed(string seedKind)
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            SqliteAnalysisStore local = new(Path.Join(directory.FullName, "local.db"));
+            local.ReplaceOpeningTree(CreateSingleNodeTree(StartFen));
+            FakeOpeningSeedRuntimeEnvironment validEnvironment = new(Path.Join(directory.FullName, "valid"));
+            string validPath = PrepareSeedPath(validEnvironment);
+            new SqliteAnalysisStore(validPath).ReplaceOpeningTree(CreateSeedTree());
+            Assert.NotSame(local, PersistenceOpeningTheorySourceResolver.ResolveTheoryStore(local, validEnvironment));
+
+            FakeOpeningSeedRuntimeEnvironment invalidEnvironment = new(Path.Join(directory.FullName, "invalid"));
+            string invalidPath = PrepareSeedPath(invalidEnvironment);
+            if (seedKind == "corrupt")
+            {
+                File.WriteAllText(invalidPath, "This is not a SQLite database.");
+            }
+            else
+            {
+                SqliteAnalysisStore invalidSeed = new(invalidPath);
+                if (seedKind == "node-only")
+                {
+                    invalidSeed.ReplaceOpeningTree(CreateSingleNodeTree(E4Fen));
+                }
+            }
+
+            Assert.Same(local, PersistenceOpeningTheorySourceResolver.ResolveTheoryStore(local, invalidEnvironment));
+            Assert.Same(local, PersistenceOpeningTheorySourceResolver.ResolveTheoryStore(local, invalidEnvironment));
+            Assert.True(local.TryGetOpeningPositionByKey(OpeningPositionKeyBuilder.BuildKey(StartFen).Value, out _));
+
+            // A failed open must not cache an unusable seed.
+            File.Delete(invalidPath);
+            new SqliteAnalysisStore(invalidPath).ReplaceOpeningTree(CreateSeedTree());
+            Assert.NotSame(local, PersistenceOpeningTheorySourceResolver.ResolveTheoryStore(local, invalidEnvironment));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static string PrepareSeedPath(FakeOpeningSeedRuntimeEnvironment environment)
+    {
+        string path = OpeningSeedBootstrapper.GetDefaultBundledSeedPath(environment);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        environment.AddFile(path, DateTime.UnixEpoch);
+        return path;
+    }
+
+    private static OpeningTreeBuildResult CreateSeedTree()
+    {
+        ChessGame board = new();
+        Assert.True(board.TryLoadFen(E4Fen, out _));
+        Assert.True(board.TryApplyUci("e7e5", out _, out _));
+        OpeningPositionNode from = Assert.Single(CreateSingleNodeTree(E4Fen).Nodes);
+        OpeningPositionNode to = Assert.Single(CreateSingleNodeTree(board.GetFen()).Nodes);
+        return new OpeningTreeBuildResult([from, to], [new OpeningMoveEdge
+        {
+            Id = Guid.NewGuid(),
+            FromNodeId = from.Id,
+            ToNodeId = to.Id,
+            MoveUci = "e7e5",
+            MoveSan = "e5",
+            RankWithinPosition = 1
+        }], []);
     }
 
     private static OpeningTreeBuildResult CreateSingleNodeTree(string fen)

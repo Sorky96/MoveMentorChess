@@ -76,6 +76,18 @@ public sealed class SqliteAnalysisStore :
         WithImmediateTransaction(database => SqliteOpeningTreeStore.ReplaceOpeningTree(database, tree));
     }
 
+    internal void ReplaceOpeningTreeWithSeedVersion(OpeningTreeBuildResult tree, string version)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentException.ThrowIfNullOrWhiteSpace(version);
+
+        WithImmediateTransaction(database =>
+        {
+            SqliteOpeningTreeStore.ReplaceOpeningTree(database, tree);
+            SqliteOpeningTreeStore.SetOpeningSeedVersion(database, version);
+        });
+    }
+
     public OpeningTreeBuildResult LoadOpeningTree()
     {
         return WithDatabase(SqliteOpeningTreeStore.LoadOpeningTree);
