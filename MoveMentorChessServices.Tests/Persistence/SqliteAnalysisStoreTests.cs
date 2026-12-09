@@ -1,5 +1,6 @@
 using System.IO;
 using MoveMentorChess.Analysis;
+using MoveMentorChess.App.ViewModels;
 using MoveMentorChess.Opening;
 using MoveMentorChess.Diagnostics;
 using MoveMentorChess.Persistence;
@@ -1415,6 +1416,83 @@ public sealed class SqliteAnalysisStoreTests
     }
 
     [Fact]
+    public void TrainerAndCoverage_OpenSelectedLineOutsideUnfilteredCatalogLimit()
+    {
+        string databasePath = CreateTempDatabasePath();
+
+        try
+        {
+            const string playerKey = "opening-coach:both";
+            OpeningTreeBuildResult tree = BuildOpeningTree(
+                "1. Nf3 d5 2. c4 dxc4 3. e3 Nf6 *",
+                "1. Nf3 d5 2. d4 Nf6 *",
+                "1. Nf3 d5 2. d4 e6 *");
+            OpeningPositionNode sharedRoot = Assert.Single(tree.Nodes, node => node.Ply == 0);
+            Guid retiRootId = Assert.Single(tree.Edges, edge => edge.MoveUci == "d5c4").ToNodeId;
+            OpeningNodeTag[] tags = Enumerable.Range(0, 500)
+                .Select(index => new OpeningNodeTag
+                {
+                    Id = Guid.NewGuid(),
+                    NodeId = sharedRoot.Id,
+                    Eco = "A04",
+                    OpeningName = $"Other Opening {index:D3}",
+                    SourceKind = "Test"
+                })
+                .Append(new OpeningNodeTag
+                {
+                    Id = Guid.NewGuid(),
+                    NodeId = retiRootId,
+                    Eco = "A09",
+                    OpeningName = "Reti Accepted",
+                    SourceKind = "Test"
+                })
+                .ToArray();
+
+            SqliteAnalysisStore store = new(databasePath);
+            store.SaveOpeningTree(tree with { Tags = tags });
+            OpeningTrainerWorkspaceService workspace = new(store);
+            OpeningLineCatalogItem line = Assert.Single(workspace.ListOpeningLines("Reti", RepertoireSide.White));
+            IReadOnlyList<OpeningLineCatalogItem> unfiltered = store.ListOpeningLines(limit: 500);
+            Assert.Equal(500, unfiltered.Count);
+            Assert.DoesNotContain(unfiltered, item => item.LineKey == line.LineKey);
+
+            Assert.True(workspace.TryGetOverview(line, playerKey, out OpeningTrainerOverview? overview));
+            Assert.NotNull(overview);
+            Assert.Equal(line.LineKey, overview.LineKey);
+            Assert.Equal(["g1f3", "d7d5", "c2c4", "d5c4"], overview.MainLine.Take(4).Select(move => move.Uci));
+
+            OpeningTrainingSession session = workspace.BuildGuidedStudySession(
+                line, overview, playerKey, OpeningTrainingStrictness.BookFlexible);
+            Assert.Equal(["Nf3", "c4"], session.Positions
+                .Where(position => position.Mode == OpeningTrainingMode.LineRecall)
+                .Take(2)
+                .Select(position => position.BetterMove));
+
+            OpeningTrainingPosition firstPrompt = session.Positions[0];
+            Assert.Equal("Nf3", firstPrompt.BetterMove);
+            OpeningTrainingAttemptResult answer = workspace.Evaluate(firstPrompt, "g1f3");
+            Assert.Equal(OpeningTrainingScore.Correct, answer.Score);
+            OpeningTrainingSession continued = workspace.RebuildContinuationAfterAcceptedMove(session, 0, firstPrompt, answer);
+            Assert.Equal("c4", continued.Positions[1].BetterMove);
+            Assert.Equal(OpeningTrainingScore.Correct, workspace.Evaluate(continued.Positions[1], "c2c4").Score);
+
+            OpeningTrainingBranch branch = Assert.Single(overview.CommonBranches);
+            store.SaveOpeningReviewItems(playerKey,
+                [new OpeningReviewItem(branch.BranchKey, line.RootPositionKey, null,
+                    DateTime.UnixEpoch, 2.5, 1, 0, 1, line.OpeningKey, line.LineKey)]);
+            OpeningCoverageWindowViewModel coverage = new(workspace) { FilterText = "Reti" };
+            OpeningCoverageLineItemViewModel row = Assert.Single(coverage.Lines);
+            Assert.Equal(line.LineKey, row.Line.LineKey);
+            Assert.StartsWith("Nf3 d5 c4 dxc4", row.MainLineText);
+            Assert.Equal(1, row.CoveredBranches);
+        }
+        finally
+        {
+            DeleteTempDatabase(databasePath);
+        }
+    }
+
+    [Fact]
     public void OpeningTheoryQueryService_HidesEcoTagsThatContradictTheActualMoveOrder()
     {
         string databasePath = CreateTempDatabasePath();
@@ -1473,6 +1551,10 @@ public sealed class SqliteAnalysisStoreTests
             IReadOnlyList<OpeningLineCatalogItem> lines = queryService.ListOpeningLines(limit: 20);
 
             Assert.DoesNotContain(lines, line => line.Eco == "B22");
+            OpeningLineCatalogItem mislabeledLine = Assert.Single(
+                store.ListOpeningLines(repertoireSide: RepertoireSide.White, limit: 20), item => item.Eco == "B22");
+            Assert.False(queryService.TryGetOpeningOverview(mislabeledLine, 4, out OpeningTrainerOverview? overview));
+            Assert.Null(overview);
         }
         finally
         {

@@ -181,7 +181,7 @@ public sealed class OpeningTrainerWorkspaceService
             return false;
         }
 
-        if (!openingTheory.TryGetOpeningOverview(item.LineKey, item.RepertoireSide, 12, out OpeningTrainerOverview? baseOverview)
+        if (!openingTheory.TryGetOpeningOverview(item, 12, out OpeningTrainerOverview? baseOverview)
             || baseOverview is null)
         {
             return false;
@@ -492,6 +492,23 @@ public sealed class OpeningTrainerWorkspaceService
             return session;
         }
 
+        IReadOnlyList<OpeningTrainingPosition> preparedPositions = session.PreparedPositions ?? session.Positions;
+        // A reference move from an original prompt restores its prepared tail, not a previously chosen branch.
+        if (completedPositionIndex < preparedPositions.Count
+            && ReferenceEquals(completedPosition, preparedPositions[completedPositionIndex])
+            && completedPosition.Mode == OpeningTrainingMode.LineRecall
+            && result.Score == OpeningTrainingScore.Correct
+            && !string.IsNullOrWhiteSpace(result.ResolvedUci)
+            && completedPosition.CandidateMoves.Any(move =>
+                move.IsPreferred
+                && move.ReferenceKind == OpeningLineRecallReferenceKind.ReferenceLine
+                && string.Equals(move.Uci, result.ResolvedUci, StringComparison.OrdinalIgnoreCase)))
+        {
+            return ReferenceEquals(session.Positions, preparedPositions)
+                ? session
+                : WithSessionPositions(session, preparedPositions, preparedPositions);
+        }
+
         int remainingCount = session.Positions.Count - completedPositionIndex - 1;
         if (remainingCount <= 0)
         {
@@ -513,9 +530,18 @@ public sealed class OpeningTrainerWorkspaceService
             .Concat(continuation)
             .ToList();
 
+        return WithSessionPositions(session, positions, preparedPositions);
+    }
+
+    private static OpeningTrainingSession WithSessionPositions(
+        OpeningTrainingSession session,
+        IReadOnlyList<OpeningTrainingPosition> positions,
+        IReadOnlyList<OpeningTrainingPosition> preparedPositions)
+    {
         return session with
         {
             Positions = positions,
+            PreparedPositions = preparedPositions,
             SupportedModes = positions.Select(position => position.Mode).Distinct().ToList(),
             IncludedSources = positions.Select(position => position.SourceKind).Distinct().ToList(),
             SourceSummaries = positions

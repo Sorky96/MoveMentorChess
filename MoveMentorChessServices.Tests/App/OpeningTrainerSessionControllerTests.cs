@@ -1,4 +1,6 @@
+using System.IO;
 using MoveMentorChess.App.ViewModels;
+using MoveMentorChess.Opening;
 using MoveMentorChess.Persistence;
 using Xunit;
 
@@ -77,6 +79,61 @@ public sealed class OpeningTrainerSessionControllerTests
         Assert.Equal(1, store.ReviewSaveCalls);
         Assert.Equal(2, store.ReminderCompletionCalls);
         Assert.Equal((review.PlayerKey, review.Id, persisted.CompletedUtc), store.CompletedReminder);
+    }
+
+    [Fact]
+    public void EvaluateMove_RestoresSelectedLineAfterReturningFromAnAlternative()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            OpeningGameParser parser = new();
+            OpeningParsedGame Parse(string pgn)
+            {
+                ImportedGame game = PgnGameParser.Parse(pgn);
+                return new OpeningParsedGame(game, parser.Parse(game));
+            }
+
+            OpeningTreeBuildResult tree = new OpeningTreePostProcessor().Process(new OpeningTreeBuilder().Build(
+                [
+                    Parse("1. Nf3 d5 2. c4 dxc4 3. e3 Nf6 *"),
+                    Parse("1. Nf3 d5 2. d4 Nf6 3. Nc3 e6 *")
+                ]));
+            Guid retiRootId = Assert.Single(tree.Edges, edge => edge.MoveUci == "d5c4").ToNodeId;
+            OpeningPositionNode root = Assert.Single(tree.Nodes, node => node.Id == retiRootId);
+            SqliteAnalysisStore store = new(Path.Join(temp.FullName, "trainer.db"));
+            store.SaveOpeningTree(tree);
+            OpeningLineCatalogItem line = OpeningLineCatalogBuilder.CreateItem(
+                "A09", "Reti Accepted", string.Empty, RepertoireSide.White,
+                new OpeningPositionKey(root.PositionKey), root.Fen, 1, 1);
+            OpeningTrainerWorkspaceService workspace = new(store);
+            Assert.True(workspace.TryGetOverview(line, "player", out OpeningTrainerOverview? overview));
+            Assert.NotNull(overview);
+            OpeningTrainingSession session = workspace.BuildGuidedStudySession(
+                line, overview, "player", OpeningTrainingStrictness.BookFlexible);
+            Assert.Equal("e3", session.Positions[2].BetterMove);
+
+            OpeningTrainerSessionController controller = new(workspace, new CapturingCallbacks());
+            controller.StartSession(session, "test", recommendationId: null);
+            Assert.Equal(OpeningTrainingScore.Correct, controller.EvaluateMove("g1f3").Attempt.Score);
+            Assert.Same(session, controller.GuidedSession);
+            controller.MoveNext();
+
+            Assert.Equal(OpeningTrainingScore.Playable, controller.EvaluateMove("d2d4").Attempt.Score);
+            controller.MoveNext();
+            Assert.Equal("Nc3", controller.CurrentPosition?.BetterMove);
+            Assert.NotEqual(session.Positions[2].Fen, controller.CurrentPosition?.Fen);
+
+            controller.MovePrevious();
+            Assert.Equal(OpeningTrainingScore.Correct, controller.EvaluateMove("c2c4").Attempt.Score);
+            controller.MoveNext();
+            Assert.Same(session.Positions[2], controller.CurrentPosition);
+            Assert.Equal(root.Fen, controller.CurrentPosition?.Fen);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
     }
 
     private static OpeningTrainingSession CreateSession(params OpeningTrainingPosition[] positions)
