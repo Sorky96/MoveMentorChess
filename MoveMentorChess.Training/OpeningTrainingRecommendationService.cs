@@ -19,7 +19,8 @@ public sealed class OpeningTrainingRecommendationService
         IReadOnlyList<OpeningLineCatalogItem> availableLines,
         IReadOnlyList<OpeningReviewItem> reviewItems,
         IReadOnlyList<OpeningTrainingSessionResult> sessionResults,
-        IReadOnlyList<OpeningTrainingScheduledAction>? dueActions = null)
+        IReadOnlyList<OpeningTrainingScheduledAction>? dueActions = null,
+        Func<OpeningLineCatalogItem, OpeningTrainingScheduledAction, bool>? canStartReview = null)
     {
         ArgumentNullException.ThrowIfNull(availableLines);
         ArgumentNullException.ThrowIfNull(reviewItems);
@@ -30,7 +31,7 @@ public sealed class OpeningTrainingRecommendationService
             return null;
         }
 
-        TrainingRecommendationCard? dueRecommendation = BuildDueActionRecommendation(availableLines, dueActions);
+        TrainingRecommendationCard? dueRecommendation = BuildDueActionRecommendation(availableLines, dueActions, canStartReview);
         if (dueRecommendation is not null)
         {
             return dueRecommendation;
@@ -161,20 +162,41 @@ public sealed class OpeningTrainingRecommendationService
 
     private static TrainingRecommendationCard? BuildDueActionRecommendation(
         IReadOnlyList<OpeningLineCatalogItem> availableLines,
-        IReadOnlyList<OpeningTrainingScheduledAction>? dueActions)
+        IReadOnlyList<OpeningTrainingScheduledAction>? dueActions,
+        Func<OpeningLineCatalogItem, OpeningTrainingScheduledAction, bool>? canStartReview)
     {
-        OpeningTrainingScheduledAction? dueAction = dueActions?
-            .Where(action => action.LineKey.HasValue)
-            .Where(IsScheduledReminder)
-            .OrderByDescending(action => action.Priority)
-            .ThenBy(action => action.DueUtc)
-            .FirstOrDefault(action => action.LineKey.HasValue && availableLines.Any(line => line.LineKey.Equals(action.LineKey.Value)));
-        if (dueAction is null || !dueAction.LineKey.HasValue)
+        if (dueActions is null || dueActions.Count == 0)
         {
             return null;
         }
 
-        OpeningLineCatalogItem line = availableLines.First(item => item.LineKey.Equals(dueAction.LineKey.Value));
+        Dictionary<OpeningLineKey, OpeningLineCatalogItem> linesByKey = new();
+        foreach (OpeningLineCatalogItem lineItem in availableLines)
+        {
+            linesByKey.TryAdd(lineItem.LineKey, lineItem);
+        }
+
+        List<(OpeningTrainingScheduledAction Action, OpeningLineCatalogItem Line)> matchingReviews = [];
+        foreach (OpeningTrainingScheduledAction action in dueActions.Where(IsScheduledReminder)
+            .OrderByDescending(action => action.Priority)
+            .ThenBy(action => action.DueUtc))
+        {
+            if (action.LineKey is { } key && linesByKey.TryGetValue(key, out OpeningLineCatalogItem? lineItem))
+            {
+                matchingReviews.Add((action, lineItem));
+            }
+        }
+
+        if (matchingReviews.Count == 0)
+        {
+            return null;
+        }
+
+        // If no review can start, preserve the first card so its unavailable-target message remains reachable.
+        int index = matchingReviews.Count > 1 && canStartReview is not null
+            ? matchingReviews.FindIndex(review => canStartReview(review.Line, review.Action))
+            : 0;
+        (OpeningTrainingScheduledAction dueAction, OpeningLineCatalogItem line) = matchingReviews[Math.Max(index, 0)];
         return new TrainingRecommendationCard(
             line,
             Math.Clamp(4 + line.BookBranchCount / 2, 5, 15),

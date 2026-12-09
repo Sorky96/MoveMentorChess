@@ -131,7 +131,7 @@ public sealed class OpeningTrainerWorkspaceService
         IReadOnlyList<OpeningTrainingSessionResult> sessionResults = historyStore?.ListOpeningTrainingSessionResults(playerKey, 200) ?? [];
         IReadOnlyList<OpeningTrainingScheduledAction> dueActions = historyStore?.ListDueOpeningTrainingScheduledActions(playerKey, UtcNow, 50) ?? [];
 
-        return recommendationService.Recommend(playerKey, availableLines, reviewItems, sessionResults, dueActions);
+        return RecommendToday(playerKey, availableLines, reviewItems, sessionResults, dueActions);
     }
 
     public PlayerOpeningPlan GetPlayerOpeningPlan(string? playerKey, RepertoireSide side, int limit = 120)
@@ -140,9 +140,37 @@ public sealed class OpeningTrainerWorkspaceService
         IReadOnlyList<OpeningReviewItem> reviewItems = historyStore?.ListOpeningReviewItems(playerKey, 2000) ?? [];
         IReadOnlyList<OpeningTrainingSessionResult> sessionResults = historyStore?.ListOpeningTrainingSessionResults(playerKey, 200) ?? [];
         IReadOnlyList<OpeningTrainingScheduledAction> dueActions = historyStore?.ListDueOpeningTrainingScheduledActions(playerKey, UtcNow, 50) ?? [];
-        TrainingRecommendationCard? recommendation = recommendationService.Recommend(playerKey, availableLines, reviewItems, sessionResults, dueActions);
+        TrainingRecommendationCard? recommendation = RecommendToday(playerKey, availableLines, reviewItems, sessionResults, dueActions);
 
         return playerOpeningPlanService.BuildPlan(playerKey, recommendation, availableLines, reviewItems, sessionResults, dueActions);
+    }
+
+    private TrainingRecommendationCard? RecommendToday(
+        string? playerKey,
+        IReadOnlyList<OpeningLineCatalogItem> availableLines,
+        IReadOnlyList<OpeningReviewItem> reviewItems,
+        IReadOnlyList<OpeningTrainingSessionResult> sessionResults,
+        IReadOnlyList<OpeningTrainingScheduledAction> dueActions)
+    {
+        Dictionary<OpeningLineKey, OpeningTrainerOverview?> overviews = new();
+        return recommendationService.Recommend(playerKey, availableLines, reviewItems, sessionResults, dueActions, CanStartReview);
+
+        bool CanStartReview(OpeningLineCatalogItem item, OpeningTrainingScheduledAction action)
+        {
+            if (string.IsNullOrWhiteSpace(playerKey))
+            {
+                return false;
+            }
+
+            if (!overviews.TryGetValue(item.LineKey, out OpeningTrainerOverview? overview))
+            {
+                TryGetOverview(item, playerKey, out overview);
+                overviews[item.LineKey] = overview;
+            }
+
+            return overview is not null && BuildScheduledReviewSession(
+                item, overview, playerKey, OpeningTrainingStrictness.BookFlexible, action) is not null;
+        }
     }
 
     public bool TryGetOverview(OpeningLineCatalogItem item, string? playerKey, out OpeningTrainerOverview? overview)

@@ -119,6 +119,29 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         Assert.Equal("pending", Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Today_PrioritizesALaunchableReviewWithoutClosingAnUnavailableOne(bool viaBriefing)
+    {
+        store.SaveOpeningTrainingScheduledActions(Player,
+        [
+            Schedule("unavailable", new OpeningPositionKey("missing"), priority: 10),
+            Schedule("valid", target, priority: 1)
+        ]);
+        OpeningTrainerWindowViewModel trainer = CreateTrainer();
+
+        Assert.Equal("valid", trainer.TodayRecommendation?.ScheduledAction?.Id);
+        StartToday(trainer, viaBriefing);
+        Assert.True(trainer.IsStudyPageVisible);
+        Assert.Equal(target, OpeningPositionKeyBuilder.BuildKey(trainer.PreviewFen));
+
+        trainer.MoveInput = "c2c3";
+        trainer.EvaluateMoveCommand.Execute(null);
+
+        Assert.Equal("unavailable", Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
+    }
+
     [Fact]
     public void Today_DoesNotReplaceAnUnavailableTargetWithTheMainLine()
     {

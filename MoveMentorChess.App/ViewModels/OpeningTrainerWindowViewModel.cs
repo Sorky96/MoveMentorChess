@@ -8,7 +8,7 @@ using MoveMentorChess.Training;
 
 namespace MoveMentorChess.App.ViewModels;
 
-public sealed class OpeningTrainerWindowViewModel : ViewModelBase
+public sealed partial class OpeningTrainerWindowViewModel : ViewModelBase
 {
     private const int SelectionPageIndex = 0;
     private const int OverviewPageIndex = 1;
@@ -60,8 +60,6 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
     private bool isStudyReferenceVisible;
     private bool canRevealStudyReference;
     private bool isAdvancedOptionsExpanded;
-    private TrainingRecommendationCard? briefingRecommendation;
-    private string? scheduledReviewMessage;
 
     public OpeningTrainerWindowViewModel(IAnalysisStore analysisStore)
         : this(new OpeningTrainerWorkspaceService(analysisStore))
@@ -270,20 +268,6 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
 
     public TrainingRecommendationCard? TodayRecommendation
         => selectionViewModel.TodayRecommendation;
-
-    public string? ScheduledReviewMessage
-    {
-        get => scheduledReviewMessage;
-        private set
-        {
-            if (SetProperty(ref scheduledReviewMessage, value))
-            {
-                OnPropertyChanged(nameof(HasScheduledReviewMessage));
-            }
-        }
-    }
-
-    public bool HasScheduledReviewMessage => !string.IsNullOrEmpty(ScheduledReviewMessage);
 
     public bool HasTodayRecommendation => selectionViewModel.HasTodayRecommendation;
 
@@ -1006,62 +990,6 @@ public sealed class OpeningTrainerWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(SelectedSpecialModeDescription));
         OnPropertyChanged(nameof(SelectedSpecialModeButtonText));
         StartSpecialModeCommand.RaiseCanExecuteChanged();
-    }
-
-    private void StartRecommendedStudy()
-    {
-        TrainingRecommendationCard? recommendation = PrepareTodayRecommendationForStudy();
-        if (recommendation is null)
-        {
-            return;
-        }
-
-        briefingRecommendation = recommendation;
-        SetPage(OverviewPageIndex);
-    }
-
-    private void StartRecommendedPracticeNow()
-    {
-        TrainingRecommendationCard? recommendation = PrepareTodayRecommendationForStudy();
-        if (recommendation is not null)
-        {
-            briefingRecommendation = null;
-            StartTodayStudy(recommendation);
-        }
-    }
-
-    private TrainingRecommendationCard? PrepareTodayRecommendationForStudy()
-    {
-        TrainingRecommendationCard? recommendation = TodayRecommendation;
-        if (recommendation is null)
-        {
-            return null;
-        }
-
-        ScheduledReviewMessage = null;
-        SelectedOpening = recommendation.OpeningLine;
-        if (overview is null && recommendation.ScheduledAction is not null)
-        {
-            ShowUnavailableScheduledReview();
-            return null;
-        }
-
-        workspaceService.TrackTelemetry(
-            OpeningTrainingTelemetryEvents.OpeningDailyLessonStarted,
-            PlayerKey,
-            SelectedOpening,
-            recommendationId: recommendation.OpeningLine.LineKey.Value,
-            properties: BuildRecommendationTelemetryProperties(recommendation));
-        return recommendation;
-    }
-
-    private void StartTodayStudy(TrainingRecommendationCard recommendation)
-        => StartGuidedStudy(null, "today_recommendation", recommendation.OpeningLine.LineKey.Value,
-            null, recommendation.ScheduledAction);
-
-    private void ShowUnavailableScheduledReview()
-    {
-        ScheduledReviewMessage = "The original review position is unavailable. The review is still pending.";
     }
 
     private void StartPriorityStudy()
