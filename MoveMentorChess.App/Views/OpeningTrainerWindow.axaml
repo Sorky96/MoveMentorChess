@@ -29,6 +29,9 @@
                        Text="{Binding ScheduledReviewMessage}"
                        Foreground="#FFD88A"
                        TextWrapping="Wrap" />
+            <Button IsVisible="{Binding CanRetryScheduledReviewCompletion}"
+                    Command="{Binding NextStepCommand}"
+                    Content="{loc:Localize OpeningTrainerRetryReviewCompletion}" />
           </StackPanel>
 
           <Border Grid.Column="1" Background="{DynamicResource ChromeBrush}" CornerRadius="14" Padding="14,10" MinWidth="210">

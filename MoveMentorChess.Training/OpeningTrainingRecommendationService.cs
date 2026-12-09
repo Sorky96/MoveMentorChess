@@ -176,16 +176,14 @@ public sealed class OpeningTrainingRecommendationService
             linesByKey.TryAdd(lineItem.LineKey, lineItem);
         }
 
-        List<(OpeningTrainingScheduledAction Action, OpeningLineCatalogItem Line)> matchingReviews = [];
-        foreach (OpeningTrainingScheduledAction action in dueActions.Where(IsScheduledReminder)
-            .OrderByDescending(action => action.Priority)
-            .ThenBy(action => action.DueUtc))
-        {
-            if (action.LineKey is { } key && linesByKey.TryGetValue(key, out OpeningLineCatalogItem? lineItem))
-            {
-                matchingReviews.Add((action, lineItem));
-            }
-        }
+        List<(OpeningTrainingScheduledAction Action, OpeningLineCatalogItem Line)> matchingReviews = dueActions
+            .Where(IsScheduledReminder)
+            .Select(action => (Action: action, Line: action.LineKey is { } key ? linesByKey.GetValueOrDefault(key) : null))
+            .Where(review => review.Line is not null)
+            .OrderByDescending(review => review.Action.Priority)
+            .ThenBy(review => review.Action.DueUtc)
+            .Select(review => (review.Action, review.Line!))
+            .ToList();
 
         if (matchingReviews.Count == 0)
         {

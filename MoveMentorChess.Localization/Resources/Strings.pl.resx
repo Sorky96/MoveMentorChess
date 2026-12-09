@@ -579,4 +579,7 @@
   <data name="OpeningTrainerNoOpeningSelected" xml:space="preserve"><value>Nie wybrano debiutu</value></data>
   <data name="OpeningTrainerChooseItemFromList" xml:space="preserve"><value>Wybierz element z listy</value></data>
   <data name="OpeningTrainerSideRepertoire" xml:space="preserve"><value>Repertuar: {0}</value></data>
+  <data name="OpeningTrainerRetryReviewCompletion" xml:space="preserve"><value>Ponów zakończenie powtórki</value></data>
+  <data name="OpeningTrainerReviewCompletionPending" xml:space="preserve"><value>Odpowiedź została zapisana, ale powtórka nadal oczekuje.</value></data>
+  <data name="OpeningTrainerReviewPositionUnavailable" xml:space="preserve"><value>Pozycja tej powtórki jest niedostępna. Powtórka nadal oczekuje.</value></data>
 </root>

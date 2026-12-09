@@ -1199,11 +1199,6 @@ public sealed partial class OpeningTrainerWindowViewModel : ViewModelBase
         };
     }
 
-    private void RestartStudy()
-    {
-        StartGuidedStudy();
-    }
-
     private void EvaluateMove()
     {
         OpeningTrainingPosition? position = CurrentPosition;
@@ -1272,7 +1267,7 @@ public sealed partial class OpeningTrainerWindowViewModel : ViewModelBase
     private bool CanEvaluateCurrentAnswer()
     {
         OpeningTrainingPosition? position = CurrentPosition;
-        if (position is null)
+        if (position is null || sessionController.IsScheduledReviewCompletionPending)
         {
             return false;
         }
@@ -2108,6 +2103,11 @@ public sealed partial class OpeningTrainerWindowViewModel : ViewModelBase
             vm.RaiseStudyNavigationStateChanged();
         }
 
+        public void OnScheduledReviewCompletionFailed()
+        {
+            vm.ScheduledReviewMessage = Localizer.Text(LocalizedStrings.OpeningTrainerReviewCompletionPending);
+        }
+
         public void OnSessionCompleted(
             TrainingSessionOutcomeSummary summary,
             OpeningTrainingSession? session,
@@ -2121,6 +2121,7 @@ public sealed partial class OpeningTrainerWindowViewModel : ViewModelBase
             int timeToFirstMoveSeconds,
             IReadOnlyList<OpeningTrainingAttemptResult> attempts)
         {
+            vm.ScheduledReviewMessage = null;
             vm.RefreshTodayRecommendation();
             vm.LoadOverview();
 

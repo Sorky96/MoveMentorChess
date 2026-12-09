@@ -34,6 +34,8 @@ internal sealed class OpeningTrainerSessionController
     private OpeningTrainingScheduledAction? currentScheduledReview;
     private bool studyAbandonedTracked;
     private bool sessionResultSaved;
+    private OpeningTrainingSessionResult? savedCompletedResult;
+    private string? pendingScheduledReviewCompletionId;
     private readonly List<OpeningTrainingAttemptResult> currentSessionAttempts = [];
     private readonly HashSet<string> completedNextActionIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> scheduledActionIdsBySource = new(StringComparer.OrdinalIgnoreCase);
@@ -60,6 +62,8 @@ internal sealed class OpeningTrainerSessionController
     internal int HintUseCount => hintUseCount;
     internal string? CurrentRecommendationId => currentRecommendationId;
     internal string? CurrentStartSource => currentStartSource;
+    internal OpeningTrainingScheduledAction? CurrentScheduledReview => currentScheduledReview;
+    internal bool IsScheduledReviewCompletionPending => pendingScheduledReviewCompletionId is not null;
     internal IReadOnlyList<OpeningTrainingAttemptResult> CurrentSessionAttempts => currentSessionAttempts;
 
     internal OpeningTrainingPosition? CurrentPosition
@@ -68,7 +72,7 @@ internal sealed class OpeningTrainerSessionController
             : guidedSession.Positions[currentStepIndex];
 
     internal bool CanUseDontKnow
-        => CurrentPosition is not null && !HasDontKnowAttemptForCurrentPosition();
+        => CurrentPosition is not null && !IsScheduledReviewCompletionPending && !HasDontKnowAttemptForCurrentPosition();
 
     internal bool HasSession => guidedSession is not null;
 
@@ -104,6 +108,8 @@ internal sealed class OpeningTrainerSessionController
             : null;
         this.studyAbandonedTracked = studyAbandonedTracked;
         sessionResultSaved = false;
+        savedCompletedResult = null;
+        pendingScheduledReviewCompletionId = null;
         currentSessionAttempts.Clear();
         completedNextActionIds.Clear();
         scheduledActionIdsBySource.Clear();
@@ -196,7 +202,7 @@ internal sealed class OpeningTrainerSessionController
     internal EvaluateResult EvaluateMove(string submittedAnswer)
     {
         OpeningTrainingPosition? position = CurrentPosition;
-        if (position is null)
+        if (position is null || IsScheduledReviewCompletionPending)
         {
             return EvaluateResult.None;
         }
@@ -242,7 +248,7 @@ internal sealed class OpeningTrainerSessionController
     internal HintResult ShowNextHint(bool trackAsDontKnow = false)
     {
         OpeningTrainingPosition? position = CurrentPosition;
-        if (position is null)
+        if (position is null || IsScheduledReviewCompletionPending)
         {
             return HintResult.None;
         }
@@ -267,7 +273,7 @@ internal sealed class OpeningTrainerSessionController
     internal DontKnowResult UseDontKnow()
     {
         OpeningTrainingPosition? position = CurrentPosition;
-        if (position is null || HasDontKnowAttemptForCurrentPosition())
+        if (position is null || IsScheduledReviewCompletionPending || HasDontKnowAttemptForCurrentPosition())
         {
             return DontKnowResult.None;
         }
@@ -349,7 +355,6 @@ internal sealed class OpeningTrainerSessionController
     {
         int positionCount = guidedSession?.Positions.Count ?? 0;
         TrainingSessionOutcomeSummary summary = BuildOutcomeSummary(positionCount);
-        OpeningTrainingSessionResult? savedSessionResult = null;
 
         if (guidedSession is not null && !sessionResultSaved)
         {
@@ -366,7 +371,7 @@ internal sealed class OpeningTrainerSessionController
                 completedNextActionIds.Add(review!.Id);
             }
 
-            savedSessionResult = workspaceService.SaveSessionResult(
+            savedCompletedResult = workspaceService.SaveSessionResult(
                 guidedSession,
                 currentSessionAttempts,
                 OpeningTrainingSessionOutcome.Completed,
@@ -377,14 +382,27 @@ internal sealed class OpeningTrainerSessionController
                 null,
                 completedNextActionIds.ToList());
             sessionResultSaved = true;
-            if (reviewSucceeded)
+            pendingScheduledReviewCompletionId = reviewSucceeded ? review!.Id : null;
+        }
+
+        if (savedCompletedResult is { } savedResult && pendingScheduledReviewCompletionId is { } actionId)
+        {
+            try
             {
-                workspaceService.MarkScheduledActionCompleted(savedSessionResult.PlayerKey, review!.Id, savedSessionResult.CompletedUtc);
+                workspaceService.MarkScheduledActionCompleted(savedResult.PlayerKey, actionId, savedResult.CompletedUtc);
+                pendingScheduledReviewCompletionId = null;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                callbacks.OnScheduledReviewCompletionFailed();
+                return;
             }
         }
 
         scheduledActionIdsBySource.Clear();
-        callbacks.OnSessionCompleted(summary, guidedSession, savedSessionResult, currentRecommendationId, currentStartSource, completedSteps, wrongAttempts, hintUseCount, CountDontKnowAttempts(), GetTimeToFirstMoveSeconds(), currentSessionAttempts);
+        OpeningTrainingSessionResult? completedResult = savedCompletedResult;
+        savedCompletedResult = null;
+        callbacks.OnSessionCompleted(summary, guidedSession, completedResult, currentRecommendationId, currentStartSource, completedSteps, wrongAttempts, hintUseCount, CountDontKnowAttempts(), GetTimeToFirstMoveSeconds(), currentSessionAttempts);
     }
 
     private static bool MatchesScheduledReview(OpeningTrainingPosition position, OpeningTrainingScheduledAction review)
@@ -540,6 +558,8 @@ internal sealed class OpeningTrainerSessionController
         void OnStepLoaded(OpeningTrainingPosition? position, int stepIndex, OpeningTrainingSession? session);
 
         void OnStudyNavigationStateChanged();
+
+        void OnScheduledReviewCompletionFailed();
 
         void OnSessionCompleted(
             TrainingSessionOutcomeSummary summary,

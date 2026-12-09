@@ -446,11 +446,11 @@ public sealed class OpeningTrainerWorkspaceService
                 .Concat(session.Positions);
         }
 
-        OpeningTrainingPosition? position = candidates.FirstOrDefault(candidate =>
-            candidate.OpeningLineKey == item.LineKey
-            && (!action.BranchKey.HasValue || candidate.OpeningBranchKey == action.BranchKey)
-            && (!action.PositionKey.HasValue || candidate.OpeningPositionKey == action.PositionKey)
-            && (candidate.CandidateMoves.Count > 0 || candidate.AnswerOptions is { Count: > 0 }));
+        OpeningTrainingPosition? position = candidates
+            .Where(candidate => candidate.OpeningLineKey == item.LineKey)
+            .Where(candidate => !action.BranchKey.HasValue || candidate.OpeningBranchKey == action.BranchKey)
+            .Where(candidate => !action.PositionKey.HasValue || candidate.OpeningPositionKey == action.PositionKey)
+            .FirstOrDefault(candidate => candidate.CandidateMoves.Count > 0 || candidate.AnswerOptions is { Count: > 0 });
         if (position is null)
         {
             return null;
@@ -951,7 +951,8 @@ public sealed class OpeningTrainerWorkspaceService
                 !string.IsNullOrWhiteSpace(target.OpponentMove)
                 && string.Equals(candidate.OpponentMove, target.OpponentMove, StringComparison.OrdinalIgnoreCase));
 
-        if (branch is null)
+        ChessGame board = new();
+        if (branch is null || !board.TryLoadFen(item.RootFen, out _))
         {
             return [];
         }
@@ -984,7 +985,7 @@ public sealed class OpeningTrainerWorkspaceService
             item.RootFen,
             1,
             1,
-            item.RepertoireSide == RepertoireSide.Black ? PlayerSide.White : PlayerSide.Black,
+            board.WhiteToMove ? PlayerSide.White : PlayerSide.Black,
             $"Review the selected opponent reply: {branch.OpponentMove}.",
             branch.RecommendedResponse is null
                 ? "Recognize this branch from the local opening book."

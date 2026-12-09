@@ -579,4 +579,7 @@
   <data name="OpeningTrainerNoOpeningSelected" xml:space="preserve"><value>Keine Eröffnung ausgewählt</value></data>
   <data name="OpeningTrainerChooseItemFromList" xml:space="preserve"><value>Ein Element aus der Liste wählen</value></data>
   <data name="OpeningTrainerSideRepertoire" xml:space="preserve"><value>{0}-Repertoire</value></data>
+  <data name="OpeningTrainerRetryReviewCompletion" xml:space="preserve"><value>Abschluss erneut versuchen</value></data>
+  <data name="OpeningTrainerReviewCompletionPending" xml:space="preserve"><value>Deine Antwort wurde gespeichert, aber die Wiederholung ist noch offen.</value></data>
+  <data name="OpeningTrainerReviewPositionUnavailable" xml:space="preserve"><value>Die ursprüngliche Position ist nicht verfügbar. Die Wiederholung bleibt offen.</value></data>
 </root>

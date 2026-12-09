@@ -1,3 +1,5 @@
+using MoveMentorChess.Localization;
+
 namespace MoveMentorChess.App.ViewModels;
 
 public sealed partial class OpeningTrainerWindowViewModel
@@ -13,11 +15,15 @@ public sealed partial class OpeningTrainerWindowViewModel
             if (SetProperty(ref scheduledReviewMessage, value))
             {
                 OnPropertyChanged(nameof(HasScheduledReviewMessage));
+                OnPropertyChanged(nameof(CanRetryScheduledReviewCompletion));
             }
         }
     }
 
     public bool HasScheduledReviewMessage => !string.IsNullOrEmpty(ScheduledReviewMessage);
+
+    public bool CanRetryScheduledReviewCompletion
+        => HasScheduledReviewMessage && sessionController.IsScheduledReviewCompletionPending;
 
     private void StartRecommendedStudy()
     {
@@ -70,8 +76,25 @@ public sealed partial class OpeningTrainerWindowViewModel
         => StartGuidedStudy(null, "today_recommendation", recommendation.OpeningLine.LineKey.Value,
             null, recommendation.ScheduledAction);
 
+    private void RestartStudy()
+    {
+        if (IsStudyPageVisible && sessionController.CurrentScheduledReview is { } review)
+        {
+            if (sessionController.IsScheduledReviewCompletionPending)
+            {
+                sessionController.MoveNext();
+                return;
+            }
+
+            StartGuidedStudy(null, "today_recommendation", sessionController.CurrentRecommendationId, null, review);
+            return;
+        }
+
+        StartGuidedStudy();
+    }
+
     private void ShowUnavailableScheduledReview()
     {
-        ScheduledReviewMessage = "The original review position is unavailable. The review is still pending.";
+        ScheduledReviewMessage = Localizer.Text(LocalizedStrings.OpeningTrainerReviewPositionUnavailable);
     }
 }

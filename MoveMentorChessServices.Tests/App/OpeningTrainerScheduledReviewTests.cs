@@ -35,12 +35,14 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
             new OpeningTreeBuilder().Build([new OpeningParsedGame(game, parser.Parse(game)) { Metadata = OpeningPgnMetadataParser.Parse(pgn) }]));
         ChessGame board = new();
         OpeningPositionKey start = OpeningPositionKeyBuilder.BuildKey(board.GetFen());
-        Guid rootNode = Assert.Single(tree.Nodes, node => node.PositionKey == start.Value).Id;
-        // The fixture uses one catalog root; equal-frequency tags must not pick a different ply.
-        store.SaveOpeningTree(tree with { Tags = [Assert.Single(tree.Tags, tag => tag.NodeId == rootNode)] });
+        Guid whiteRoot = Assert.Single(tree.Nodes, node => node.PositionKey == start.Value).Id;
+        Assert.True(board.TryApplyUci("e2e4", out _, out _));
+        OpeningPositionKey afterE4 = OpeningPositionKeyBuilder.BuildKey(board.GetFen());
+        Guid blackRoot = Assert.Single(tree.Nodes, node => node.PositionKey == afterE4.Value).Id;
+        // The fixture uses one catalog root per side; equal-frequency tags must not pick a different ply.
+        store.SaveOpeningTree(tree with { Tags = tree.Tags.Where(tag => tag.NodeId == whiteRoot || tag.NodeId == blackRoot).ToList() });
         workspace = new(store, new FixedClock());
         line = Assert.Single(workspace.ListOpeningLines(null, RepertoireSide.White));
-        Assert.True(board.TryApplyUci("e2e4", out _, out _));
         Assert.True(board.TryApplyUci("c7c5", out _, out _));
         target = OpeningPositionKeyBuilder.BuildKey(board.GetFen());
     }
@@ -71,24 +73,53 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         Assert.Contains(selected.Id, Assert.Single(store.ListOpeningTrainingSessionResults(Player)).CompletedNextActionIds!);
     }
 
-    [Fact]
-    public void Today_UsesTheSavedBranchRatherThanTheMainLine()
+    [Theory]
+    [InlineData(RepertoireSide.White, "White to move")]
+    [InlineData(RepertoireSide.Black, "Black to move")]
+    public void Today_UsesTheSavedBranchAndTheBoardsSideToMove(RepertoireSide side, string expectedSide)
     {
-        Assert.True(workspace.TryGetOverview(line, Player, out OpeningTrainerOverview? overview));
+        OpeningLineCatalogItem branchLine = Assert.Single(workspace.ListOpeningLines(null, side));
+        Assert.True(workspace.TryGetOverview(branchLine, Player, out OpeningTrainerOverview? overview));
         OpeningTrainingBranch branch = Assert.Single(overview!.CommonBranches);
         OpeningTrainingScheduledAction review = Schedule("branch", branch.ResultingPositionKey!.Value)
-            with { BranchKey = branch.BranchKey };
+            with { LineKey = branchLine.LineKey, BranchKey = branch.BranchKey };
         store.SaveOpeningTrainingScheduledActions(Player, [review]);
 
-        OpeningTrainerWindowViewModel trainer = CreateTrainer();
+        OpeningTrainerWindowViewModel trainer = CreateTrainer(side);
         StartToday(trainer, viaBriefing: false);
 
         Assert.Contains("selected opponent reply", trainer.CurrentPrompt);
+        Assert.Equal(expectedSide, trainer.StudySideToMoveText);
         trainer.MoveInput = branch.OpponentMoveUci!;
         trainer.EvaluateMoveCommand.Execute(null);
 
         Assert.True(trainer.IsResultsPageVisible);
         Assert.Empty(store.ListDueOpeningTrainingScheduledActions(Player, Now));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestartStudy_RetainsTheScheduledTargetAndReminder(bool viaBriefing)
+    {
+        store.SaveOpeningTrainingScheduledActions(Player, [Schedule("restart", target)]);
+        OpeningTrainerWindowViewModel trainer = CreateTrainer();
+        StartToday(trainer, viaBriefing);
+        trainer.MoveInput = "e2e4";
+        trainer.EvaluateMoveCommand.Execute(null);
+
+        trainer.RestartStudyCommand.Execute(null);
+
+        Assert.True(trainer.IsStudyPageVisible);
+        Assert.Equal(target, OpeningPositionKeyBuilder.BuildKey(trainer.PreviewFen));
+        trainer.MoveInput = "c2c3";
+        trainer.EvaluateMoveCommand.Execute(null);
+
+        Assert.True(trainer.IsResultsPageVisible);
+        Assert.Empty(store.ListDueOpeningTrainingScheduledActions(Player, Now));
+        OpeningTrainingSessionResult completed = Assert.Single(store.ListOpeningTrainingSessionResults(Player));
+        Assert.Equal(0, completed.WrongCount);
+        Assert.Contains("restart", completed.CompletedNextActionIds!);
     }
 
     [Theory]
@@ -155,8 +186,8 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         Assert.Empty(store.ListOpeningTrainingSessionResults(Player));
     }
 
-    private OpeningTrainerWindowViewModel CreateTrainer()
-        => new(workspace) { AdvancedPlayerKey = Player, SelectedSide = RepertoireSide.White };
+    private OpeningTrainerWindowViewModel CreateTrainer(RepertoireSide side = RepertoireSide.White)
+        => new(workspace) { AdvancedPlayerKey = Player, SelectedSide = side };
 
     private static void StartToday(OpeningTrainerWindowViewModel trainer, bool viaBriefing)
     {

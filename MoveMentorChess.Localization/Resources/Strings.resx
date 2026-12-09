@@ -582,4 +582,7 @@
   <data name="OpeningTrainerNoOpeningSelected" xml:space="preserve"><value>No opening selected</value></data>
   <data name="OpeningTrainerChooseItemFromList" xml:space="preserve"><value>Choose an item from the list</value></data>
   <data name="OpeningTrainerSideRepertoire" xml:space="preserve"><value>{0} repertoire</value></data>
+  <data name="OpeningTrainerRetryReviewCompletion" xml:space="preserve"><value>Retry closing review</value></data>
+  <data name="OpeningTrainerReviewCompletionPending" xml:space="preserve"><value>Your answer was saved, but the review is still pending.</value></data>
+  <data name="OpeningTrainerReviewPositionUnavailable" xml:space="preserve"><value>The original review position is unavailable. The review is still pending.</value></data>
 </root>
