@@ -458,6 +458,45 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         Assert.Equal("unavailable", Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Today_ReadsHistoryOnceAcrossCandidateLines(bool usePlan, bool sourceOutsideRecentHistory)
+    {
+        OpeningLineCatalogItem blackLine = Assert.Single(workspace.ListOpeningLines(null, RepertoireSide.Black));
+        OpeningPositionKey missing = new("missing");
+        OpeningTrainingScheduledAction unavailable = Schedule("unavailable", missing, priority: 10)
+            with { LineKey = blackLine.LineKey };
+        OpeningTrainingScheduledAction valid = Schedule("valid", target);
+        store.SaveOpeningTrainingScheduledActions(Player, [unavailable, valid]);
+        store.SaveOpeningTrainingSessionResult(new OpeningTrainingSessionResult
+        {
+            SessionId = unavailable.SessionId,
+            PlayerKey = Player,
+            CompletedUtc = Now.AddDays(-1),
+            Attempts = [new OpeningTrainingRecordedAttempt { OpeningLineKey = blackLine.LineKey, PositionKey = missing }]
+        });
+        ObservedTrainingHistory history = new(store, omitRecentSession: sourceOutsideRecentHistory ? unavailable.SessionId : null);
+        OpeningTrainerWorkspaceService observedWorkspace = new(store, store, store, store, history, null, new FixedClock());
+
+        if (usePlan)
+        {
+            PlayerOpeningPlan plan = observedWorkspace.GetPlayerOpeningPlan(Player, RepertoireSide.Both);
+            Assert.NotEmpty(plan.Today);
+        }
+        else
+        {
+            Assert.Equal(valid.Id, observedWorkspace.GetRecommendationForToday(Player, RepertoireSide.Both)?.ScheduledAction?.Id);
+        }
+
+        Assert.Equal(1, history.ReviewListReads);
+        Assert.Equal(1, history.SessionListReads);
+        Assert.Equal(sourceOutsideRecentHistory ? 1 : 0, history.SessionPointReads);
+        Assert.Equal(2, store.ListDueOpeningTrainingScheduledActions(Player, Now).Count);
+    }
+
     [Fact]
     public void Today_DoesNotReplaceAnUnavailableTargetWithTheMainLine()
     {
@@ -477,7 +516,7 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
     private OpeningTrainerWindowViewModel CreateTrainerWithPendingCompletion(int completionFailures = 1)
     {
         OpeningTrainerWorkspaceService failingWorkspace = new(
-            store, store, store, store, new FailReviewCompletion(store, completionFailures), null, new FixedClock());
+            store, store, store, store, new ObservedTrainingHistory(store, completionFailures), null, new FixedClock());
         OpeningTrainerWindowViewModel trainer = new(failingWorkspace) { AdvancedPlayerKey = Player, SelectedSide = RepertoireSide.White };
         StartToday(trainer, viaBriefing: false);
         trainer.MoveInput = "c2c3";
@@ -508,13 +547,37 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
 
     public void Dispose() => temp.Delete(recursive: true);
 
-    private sealed class FailReviewCompletion(SqliteAnalysisStore store, int failuresRemaining) : IOpeningTrainingHistoryStore
+    private sealed class ObservedTrainingHistory(
+        SqliteAnalysisStore store,
+        int failuresRemaining = 0,
+        string? omitRecentSession = null) : IOpeningTrainingHistoryStore
     {
+        public int ReviewListReads { get; private set; }
+        public int SessionListReads { get; private set; }
+        public int SessionPointReads { get; private set; }
+
         public void SaveOpeningTrainingSessionResult(OpeningTrainingSessionResult result)
             => store.SaveOpeningTrainingSessionResult(result);
 
+        public IReadOnlyList<OpeningReviewItem> ListOpeningReviewItems(string? playerKey = null, int limit = 1000)
+        {
+            ReviewListReads++;
+            return store.ListOpeningReviewItems(playerKey, limit);
+        }
+
         public IReadOnlyList<OpeningTrainingSessionResult> ListOpeningTrainingSessionResults(string? playerKey = null, int limit = 200)
-            => store.ListOpeningTrainingSessionResults(playerKey, limit);
+        {
+            SessionListReads++;
+            return store.ListOpeningTrainingSessionResults(playerKey, limit)
+                .Where(result => result.SessionId != omitRecentSession)
+                .ToList();
+        }
+
+        public OpeningTrainingSessionResult? FindOpeningTrainingSessionResult(string playerKey, string sessionId)
+        {
+            SessionPointReads++;
+            return store.FindOpeningTrainingSessionResult(playerKey, sessionId);
+        }
 
         public IReadOnlyList<OpeningTrainingScheduledAction> ListDueOpeningTrainingScheduledActions(string? playerKey, DateTime nowUtc, int limit = 50)
             => store.ListDueOpeningTrainingScheduledActions(playerKey, nowUtc, limit);

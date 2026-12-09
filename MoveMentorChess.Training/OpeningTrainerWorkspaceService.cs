@@ -164,16 +164,24 @@ public sealed class OpeningTrainerWorkspaceService
 
             if (!overviews.TryGetValue(item.LineKey, out OpeningTrainerOverview? overview))
             {
-                TryGetOverview(item, playerKey, out overview);
+                TryGetOverview(item, playerKey, reviewItems, sessionResults, out overview);
                 overviews[item.LineKey] = overview;
             }
 
             return overview is not null && BuildScheduledReviewSession(
-                item, overview, playerKey, OpeningTrainingStrictness.BookFlexible, action) is not null;
+                item, overview, playerKey, OpeningTrainingStrictness.BookFlexible, action, sessionResults) is not null;
         }
     }
 
     public bool TryGetOverview(OpeningLineCatalogItem item, string? playerKey, out OpeningTrainerOverview? overview)
+        => TryGetOverview(item, playerKey, null, null, out overview);
+
+    private bool TryGetOverview(
+        OpeningLineCatalogItem item,
+        string? playerKey,
+        IReadOnlyList<OpeningReviewItem>? reviewItems,
+        IReadOnlyList<OpeningTrainingSessionResult>? sessionResults,
+        out OpeningTrainerOverview? overview)
     {
         overview = null;
         if (openingTheory is null)
@@ -187,8 +195,8 @@ public sealed class OpeningTrainerWorkspaceService
             return false;
         }
 
-        IReadOnlyList<OpeningReviewItem> reviewItems = historyStore?.ListOpeningReviewItems(playerKey, 2000) ?? [];
-        IReadOnlyList<OpeningTrainingSessionResult> sessionResults = historyStore?.ListOpeningTrainingSessionResults(playerKey, 200) ?? [];
+        reviewItems ??= historyStore?.ListOpeningReviewItems(playerKey, 2000) ?? [];
+        sessionResults ??= historyStore?.ListOpeningTrainingSessionResults(playerKey, 200) ?? [];
         HashSet<string> coveredBranchKeys = reviewItems
             .Select(review => review.BranchKey.Value)
             .ToHashSet(StringComparer.Ordinal);
@@ -424,6 +432,15 @@ public sealed class OpeningTrainerWorkspaceService
         string playerKey,
         OpeningTrainingStrictness strictness,
         OpeningTrainingScheduledAction action)
+        => BuildScheduledReviewSession(item, overview, playerKey, strictness, action, null);
+
+    private OpeningTrainingSession? BuildScheduledReviewSession(
+        OpeningLineCatalogItem item,
+        OpeningTrainerOverview overview,
+        string playerKey,
+        OpeningTrainingStrictness strictness,
+        OpeningTrainingScheduledAction action,
+        IReadOnlyList<OpeningTrainingSessionResult>? sessionResults)
     {
         if (action.Status != OpeningTrainingScheduledActionStatus.Pending
             || action.DueUtc > UtcNow
@@ -451,7 +468,7 @@ public sealed class OpeningTrainerWorkspaceService
             .Where(candidate => !action.BranchKey.HasValue || candidate.OpeningBranchKey == action.BranchKey)
             .Where(candidate => !action.PositionKey.HasValue || candidate.OpeningPositionKey == action.PositionKey)
             .FirstOrDefault(candidate => candidate.CandidateMoves.Count > 0 || candidate.AnswerOptions is { Count: > 0 });
-        if (position is null && action.PositionKey is { } positionKey && HasSavedReviewTarget(action))
+        if (position is null && action.PositionKey is { } positionKey && HasSavedReviewTarget(action, sessionResults))
         {
             // A continuation can leave the prepared line, with or without a selected branch.
             OpeningTrainingPosition? branchPrompt = action.BranchKey is { } branchKey
@@ -479,7 +496,9 @@ public sealed class OpeningTrainerWorkspaceService
         };
     }
 
-    private bool HasSavedReviewTarget(OpeningTrainingScheduledAction action)
+    private bool HasSavedReviewTarget(
+        OpeningTrainingScheduledAction action,
+        IReadOnlyList<OpeningTrainingSessionResult>? sessionResults)
     {
         if (string.IsNullOrWhiteSpace(action.SessionId))
         {
@@ -488,7 +507,10 @@ public sealed class OpeningTrainerWorkspaceService
 
         // Older reminders can mix an attempt's position with a different review item's branch.
         // Match the complete target against a single record from the originating session.
-        OpeningTrainingSessionResult? source = historyStore?.FindOpeningTrainingSessionResult(action.PlayerKey, action.SessionId);
+        OpeningTrainingSessionResult? source = sessionResults?.FirstOrDefault(result =>
+            string.Equals(result.SessionId, action.SessionId, StringComparison.Ordinal)
+            && string.Equals(result.PlayerKey, action.PlayerKey, StringComparison.OrdinalIgnoreCase))
+            ?? historyStore?.FindOpeningTrainingSessionResult(action.PlayerKey, action.SessionId);
         if (source is null)
         {
             return false;
