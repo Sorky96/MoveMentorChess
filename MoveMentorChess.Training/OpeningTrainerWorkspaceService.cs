@@ -416,8 +416,11 @@ public sealed class OpeningTrainerWorkspaceService
             return session;
         }
 
-        // A correct reference move should continue the selected line, not switch to the book's most frequent reply.
-        if (completedPosition.Mode == OpeningTrainingMode.LineRecall
+        IReadOnlyList<OpeningTrainingPosition> preparedPositions = session.PreparedPositions ?? session.Positions;
+        // A reference move from an original prompt restores its prepared tail, not a previously chosen branch.
+        if (completedPositionIndex < preparedPositions.Count
+            && ReferenceEquals(completedPosition, preparedPositions[completedPositionIndex])
+            && completedPosition.Mode == OpeningTrainingMode.LineRecall
             && result.Score == OpeningTrainingScore.Correct
             && !string.IsNullOrWhiteSpace(result.ResolvedUci)
             && completedPosition.CandidateMoves.Any(move =>
@@ -425,7 +428,9 @@ public sealed class OpeningTrainerWorkspaceService
                 && move.ReferenceKind == OpeningLineRecallReferenceKind.ReferenceLine
                 && string.Equals(move.Uci, result.ResolvedUci, StringComparison.OrdinalIgnoreCase)))
         {
-            return session;
+            return ReferenceEquals(session.Positions, preparedPositions)
+                ? session
+                : WithSessionPositions(session, preparedPositions, preparedPositions);
         }
 
         int remainingCount = session.Positions.Count - completedPositionIndex - 1;
@@ -449,9 +454,18 @@ public sealed class OpeningTrainerWorkspaceService
             .Concat(continuation)
             .ToList();
 
+        return WithSessionPositions(session, positions, preparedPositions);
+    }
+
+    private static OpeningTrainingSession WithSessionPositions(
+        OpeningTrainingSession session,
+        IReadOnlyList<OpeningTrainingPosition> positions,
+        IReadOnlyList<OpeningTrainingPosition> preparedPositions)
+    {
         return session with
         {
             Positions = positions,
+            PreparedPositions = preparedPositions,
             SupportedModes = positions.Select(position => position.Mode).Distinct().ToList(),
             IncludedSources = positions.Select(position => position.SourceKind).Distinct().ToList(),
             SourceSummaries = positions

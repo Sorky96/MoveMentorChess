@@ -14,6 +14,10 @@ public sealed record OpeningTrainingSession(
     IReadOnlyList<OpeningTrainingLine> Lines,
     IReadOnlyList<OpeningTrainingPosition> Positions)
 {
+    // Kept only in memory so going back can restore the prepared line after a branch change.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<OpeningTrainingPosition>? PreparedPositions { get; init; }
+
     public OpeningTrainingSession(
         string sessionId,
         string playerKey,
