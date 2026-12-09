@@ -451,6 +451,17 @@ public sealed class OpeningTrainerWorkspaceService
             .Where(candidate => !action.BranchKey.HasValue || candidate.OpeningBranchKey == action.BranchKey)
             .Where(candidate => !action.PositionKey.HasValue || candidate.OpeningPositionKey == action.PositionKey)
             .FirstOrDefault(candidate => candidate.CandidateMoves.Count > 0 || candidate.AnswerOptions is { Count: > 0 });
+        if (position is null && action.BranchKey is { } branchKey && action.PositionKey is { } positionKey)
+        {
+            // A rebuilt continuation keeps the selected branch key but may start several plies after it.
+            OpeningTrainingPosition? branchPrompt = session.Positions.FirstOrDefault(candidate =>
+                candidate.OpeningBranchKey == branchKey && candidate.Mode == OpeningTrainingMode.BranchAwareness);
+            if (branchPrompt is not null)
+            {
+                position = BuildScheduledBranchContinuation(branchPrompt, positionKey);
+            }
+        }
+
         if (position is null)
         {
             return null;
@@ -464,6 +475,47 @@ public sealed class OpeningTrainerWorkspaceService
             IncludedSources = [position.SourceKind],
             SourceSummaries = [new OpeningTrainingSourceSummary(position.SourceKind, 1, session.Lines.Count, [position.Eco])]
         };
+    }
+
+    private OpeningTrainingPosition? BuildScheduledBranchContinuation(
+        OpeningTrainingPosition branchPrompt,
+        OpeningPositionKey positionKey)
+    {
+        if (positionKey.IsEmpty || openingTheory is null
+            || !openingTheory.TryGetPositionByKey(positionKey.Value, out OpeningTheoryPosition? savedPosition)
+            || savedPosition is null)
+        {
+            return null;
+        }
+
+        ChessGame board = new();
+        if (!board.TryLoadFen(savedPosition.Fen, out _)
+            || OpeningPositionKeyBuilder.BuildKey(board.GetFen()) != positionKey)
+        {
+            return null;
+        }
+
+        PlayerSide sideToMove = board.WhiteToMove ? PlayerSide.White : PlayerSide.Black;
+        if (!ShouldPromptForSide(sideToMove, ResolveStudySide(branchPrompt.RepertoireSide)))
+        {
+            return null;
+        }
+
+        IReadOnlyList<LegalMoveInfo> legalMoves = board.GetLegalMoves();
+        List<OpeningTheoryMove> moves = openingTheory.GetTopMovesForPositionKey(positionKey.Value, 5)
+            .Where(move => legalMoves.Any(legal => string.IsNullOrWhiteSpace(move.MoveUci)
+                ? string.Equals(NormalizeMoveText(legal.San), NormalizeMoveText(move.MoveSan), StringComparison.OrdinalIgnoreCase)
+                : string.Equals(legal.Uci, move.MoveUci, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        if (moves.Count == 0)
+        {
+            return null;
+        }
+
+        OpeningTrainingPosition prompt = BuildContinuationPrompt(
+            branchPrompt, positionKey, savedPosition.Fen, savedPosition.Ply, board.FullmoveNumber, sideToMove, moves, 0, 1)
+            with { Instruction = "Play the prepared repertoire move from this saved branch position." };
+        return prompt with { CoachHints = coachingService.BuildHints(prompt) };
     }
 
     public OpeningTrainingAttemptResult Evaluate(OpeningTrainingPosition position, string moveText)
@@ -793,65 +845,12 @@ public sealed class OpeningTrainerWorkspaceService
             }
 
             OpeningTheoryMove preferred = theoryMoves[0];
-            IReadOnlyList<OpeningTrainingMoveOption> candidateMoves = theoryMoves
-                .Select((move, moveIndex) => new OpeningTrainingMoveOption(
-                    move.MoveSan,
-                    move.MoveUci,
-                    moveIndex == 0 ? OpeningTrainingMoveRole.Expected : OpeningTrainingMoveRole.Alternative,
-                    moveIndex == 0,
-                    moveIndex == 0 ? "Main continuation for the line you reached." : "Playable continuation from the reached branch.",
-                    moveIndex == 0 ? OpeningLineRecallReferenceKind.ReferenceLine : OpeningLineRecallReferenceKind.BetterMove,
-                    OpeningTrainingMoveSourceKind.OpeningBook,
-                    move.Idea,
-                    move.ToOpeningPositionKey))
-                .ToList();
-
             if (ShouldPromptForSide(sideToMove, studySide))
             {
-                OpeningTrainingPosition position = new(
-                    $"continuation:{template.OpeningLineKey.Value}:{currentPositionKey.Value}:{index}",
-                    template.OpeningKey,
-                    template.OpeningLineKey,
-                    template.OpeningBranchKey,
-                    currentPositionKey,
-                    OpeningTrainingMode.LineRecall,
-                    template.SourceKind,
-                    template.Eco,
-                    template.OpeningName,
-                    currentFen,
-                    currentPly,
-                    currentMoveNumber,
-                    sideToMove,
-                    $"Continue with your {sideToMove} repertoire move in {template.OpeningName}.",
-                    "The continuation has been rebuilt from the move you actually played; opponent moves are replayed automatically.",
-                    Math.Max(1, maxPositions - positions.Count),
-                    template.RepertoireSide,
-                    template.Strictness,
-                    template.ThemeLabel,
-                    null,
-                    preferred.MoveSan,
-                    preferred.Idea?.ShortExplanation,
-                    template.Tags.Concat(["branch-continuation"]).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-                    candidateMoves,
-                    [],
-                    new OpeningTrainingReference(
-                        template.Reference.GameFingerprint,
-                        sideToMove,
-                        template.Reference.OpponentName,
-                        template.Reference.DateText,
-                        template.Reference.Result,
-                        "Reached branch continuation",
-                        currentPly,
-                        template.Reference.MistakeLabel),
-                    template.LineId,
-                    null,
-                    "Continuation chosen from the move you played.",
-                    template.CoverageSummary,
-                    template.OpponentReplyProfile);
-                positions.Add(position with
-                {
-                    CoachHints = coachingService.BuildHints(position)
-                });
+                OpeningTrainingPosition position = BuildContinuationPrompt(
+                    template, currentPositionKey, currentFen, currentPly, currentMoveNumber, sideToMove,
+                    theoryMoves, index, Math.Max(1, maxPositions - positions.Count));
+                positions.Add(position with { CoachHints = coachingService.BuildHints(position) });
             }
 
             if (string.IsNullOrWhiteSpace(preferred.MoveUci))
@@ -875,6 +874,73 @@ public sealed class OpeningTrainerWorkspaceService
         }
 
         return positions;
+    }
+
+    private static OpeningTrainingPosition BuildContinuationPrompt(
+        OpeningTrainingPosition template,
+        OpeningPositionKey currentPositionKey,
+        string currentFen,
+        int currentPly,
+        int currentMoveNumber,
+        PlayerSide sideToMove,
+        IReadOnlyList<OpeningTheoryMove> theoryMoves,
+        int index,
+        int priority)
+    {
+        OpeningTheoryMove preferred = theoryMoves[0];
+        IReadOnlyList<OpeningTrainingMoveOption> candidateMoves = theoryMoves
+            .Select((move, moveIndex) => new OpeningTrainingMoveOption(
+                move.MoveSan,
+                move.MoveUci,
+                moveIndex == 0 ? OpeningTrainingMoveRole.Expected : OpeningTrainingMoveRole.Alternative,
+                moveIndex == 0,
+                moveIndex == 0 ? "Main continuation for the line you reached." : "Playable continuation from the reached branch.",
+                moveIndex == 0 ? OpeningLineRecallReferenceKind.ReferenceLine : OpeningLineRecallReferenceKind.BetterMove,
+                OpeningTrainingMoveSourceKind.OpeningBook,
+                move.Idea,
+                move.ToOpeningPositionKey))
+            .ToList();
+
+        return new OpeningTrainingPosition(
+            $"continuation:{template.OpeningLineKey.Value}:{currentPositionKey.Value}:{index}",
+            template.OpeningKey,
+            template.OpeningLineKey,
+            template.OpeningBranchKey,
+            currentPositionKey,
+            OpeningTrainingMode.LineRecall,
+            template.SourceKind,
+            template.Eco,
+            template.OpeningName,
+            currentFen,
+            currentPly,
+            currentMoveNumber,
+            sideToMove,
+            $"Continue with your {sideToMove} repertoire move in {template.OpeningName}.",
+            "The continuation has been rebuilt from the move you actually played; opponent moves are replayed automatically.",
+            priority,
+            template.RepertoireSide,
+            template.Strictness,
+            template.ThemeLabel,
+            null,
+            preferred.MoveSan,
+            preferred.Idea?.ShortExplanation,
+            template.Tags.Concat(["branch-continuation"]).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            candidateMoves,
+            [],
+            new OpeningTrainingReference(
+                template.Reference.GameFingerprint,
+                sideToMove,
+                template.Reference.OpponentName,
+                template.Reference.DateText,
+                template.Reference.Result,
+                "Reached branch continuation",
+                currentPly,
+                template.Reference.MistakeLabel),
+            template.LineId,
+            null,
+            "Continuation chosen from the move you played.",
+            template.CoverageSummary,
+            template.OpponentReplyProfile);
     }
 
     private static PlayerSide? ResolveStudySide(RepertoireSide repertoireSide)

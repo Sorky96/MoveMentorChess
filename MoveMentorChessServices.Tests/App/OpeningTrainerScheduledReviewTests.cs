@@ -100,6 +100,74 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Today_ReplaysTheExactLaterBranchPrompt(bool viaBriefing)
+    {
+        Assert.True(workspace.TryGetOverview(line, Player, out OpeningTrainerOverview? overview));
+        OpeningTrainingBranch branch = Assert.Single(overview!.CommonBranches);
+        OpeningTrainingSession session = workspace.BuildGuidedStudySession(
+            line, overview, Player, OpeningTrainingStrictness.BookFlexible, null,
+            new OpeningTrainingSessionTarget("practice", TrainingPriorityAction.TrainThisBranch, line.LineKey, branch.BranchKey, null));
+        OpeningTrainingPosition first = session.Positions[0];
+        OpeningTrainingAttemptResult played = workspace.Evaluate(first, branch.OpponentMoveUci!);
+        Assert.Equal(OpeningTrainingScore.Correct, played.Score);
+        OpeningTrainingPosition later = workspace.RebuildContinuationAfterAcceptedMove(session, 0, first, played)
+            .Positions.Single(position => position.OpeningBranchKey == branch.BranchKey && position.BetterMove == "e5");
+        Assert.NotEqual(branch.ResultingPositionKey, later.OpeningPositionKey);
+        Assert.Equal(OpeningTrainingScore.Wrong, workspace.Evaluate(later, "d2d4").Score);
+
+        OpeningTrainingScheduledAction review = Schedule("later-branch", later.OpeningPositionKey, priority: 10)
+            with { BranchKey = later.OpeningBranchKey };
+        store.SaveOpeningTrainingScheduledActions(Player, [review, review with { Id = "other", Priority = 1 }]);
+        OpeningTrainerWindowViewModel trainer = CreateTrainer();
+
+        Assert.Equal(review.Id, trainer.TodayRecommendation?.ScheduledAction?.Id);
+        StartToday(trainer, viaBriefing);
+
+        Assert.True(trainer.IsStudyPageVisible);
+        Assert.Equal(later.OpeningPositionKey, OpeningPositionKeyBuilder.BuildKey(trainer.PreviewFen));
+        Assert.Equal("White to move", trainer.StudySideToMoveText);
+        trainer.MoveInput = "e4e5";
+        trainer.EvaluateMoveCommand.Execute(null);
+
+        Assert.True(trainer.IsResultsPageVisible);
+        Assert.Equal("other", Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
+        Assert.Contains(review.Id, Assert.Single(store.ListOpeningTrainingSessionResults(Player)).CompletedNextActionIds!);
+    }
+
+    [Theory]
+    [InlineData("missing-position")]
+    [InlineData("missing-branch")]
+    [InlineData("no-answer")]
+    public void Today_LeavesAnUnreconstructableBranchPromptPending(string reason)
+    {
+        Assert.True(workspace.TryGetOverview(line, Player, out OpeningTrainerOverview? overview));
+        OpeningTrainingBranch branch = Assert.Single(overview!.CommonBranches);
+        ChessGame board = new();
+        board.ApplyPgn("1. e4 c5 2. c3 Nf6 3. e5 Nd5");
+        OpeningPositionKey key = reason switch
+        {
+            "missing-position" => new OpeningPositionKey("missing"),
+            "no-answer" => OpeningPositionKeyBuilder.BuildKey(board.GetFen()),
+            _ => target
+        };
+        OpeningTrainingScheduledAction review = Schedule(reason, key) with
+        {
+            BranchKey = reason == "missing-branch" ? new OpeningBranchKey("missing") : branch.BranchKey
+        };
+        store.SaveOpeningTrainingScheduledActions(Player, [review]);
+        OpeningTrainerWindowViewModel trainer = CreateTrainer();
+
+        StartToday(trainer, viaBriefing: false);
+
+        Assert.False(trainer.IsStudyPageVisible);
+        Assert.True(trainer.HasScheduledReviewMessage);
+        Assert.Equal(review.Id, Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
+        Assert.Empty(store.ListOpeningTrainingSessionResults(Player));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void RestartStudy_RetainsTheScheduledTargetAndReminder(bool viaBriefing)
     {
         store.SaveOpeningTrainingScheduledActions(Player, [Schedule("restart", target)]);
