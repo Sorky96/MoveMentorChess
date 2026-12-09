@@ -9,9 +9,9 @@ public sealed partial class OpeningTrainerWindowViewModel
 
     public string? ScheduledReviewMessage
     {
-        get => CanRetryScheduledReviewCompletion
+        get => scheduledReviewMessage ?? (CanRetryScheduledReviewCompletion
             ? Localizer.Text(LocalizedStrings.OpeningTrainerReviewCompletionPending)
-            : scheduledReviewMessage;
+            : null);
         private set
         {
             if (SetProperty(ref scheduledReviewMessage, value))
@@ -35,7 +35,15 @@ public sealed partial class OpeningTrainerWindowViewModel
         }
         else
         {
+            OpeningTrainingScheduledAction? pendingBriefing = briefingRecommendation?.ScheduledAction is { } review
+                && sessionController.HasPendingReviewCompletion(review) ? review : null;
             sessionController.RetryScheduledReviewCompletions();
+            if (pendingBriefing is not null && !sessionController.HasPendingReviewCompletion(pendingBriefing))
+            {
+                // The briefing still holds the pre-retry action snapshot.
+                SetPage(SelectionPageIndex);
+            }
+
             RefreshTodayRecommendation();
         }
 

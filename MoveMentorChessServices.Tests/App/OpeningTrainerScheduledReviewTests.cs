@@ -1,4 +1,5 @@
 using MoveMentorChess.App.ViewModels;
+using MoveMentorChess.Localization;
 using MoveMentorChess.Opening;
 using MoveMentorChess.Persistence;
 using Xunit;
@@ -286,17 +287,7 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
     public void ReviewRetryStaysAvailableAfterLeavingAndStartingDifferentStudy()
     {
         store.SaveOpeningTrainingScheduledActions(Player, [Schedule("retry", target)]);
-        OpeningTrainerWorkspaceService failingWorkspace = new(
-            store, store, store, store, new FailFirstReviewCompletion(store), null, new FixedClock());
-        OpeningTrainerWindowViewModel trainer = new(failingWorkspace) { AdvancedPlayerKey = Player, SelectedSide = RepertoireSide.White };
-        StartToday(trainer, viaBriefing: false);
-        trainer.MoveInput = "c2c3";
-        trainer.EvaluateMoveCommand.Execute(null);
-
-        Assert.True(trainer.HasScheduledReviewMessage);
-        Assert.True(trainer.RetryScheduledReviewCompletionCommand.CanExecute(null));
-        Assert.Single(store.ListOpeningTrainingSessionResults(Player));
-
+        OpeningTrainerWindowViewModel trainer = CreateTrainerWithPendingCompletion();
         trainer.GoToSelectionCommand.Execute(null);
         Assert.True(trainer.IsSelectionPageVisible);
         Assert.True(trainer.CanRetryScheduledReviewCompletion);
@@ -314,6 +305,81 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         Assert.False(trainer.HasScheduledReviewMessage);
         Assert.Empty(store.ListDueOpeningTrainingScheduledActions(Player, Now));
         Assert.Single(store.ListOpeningTrainingSessionResults(Player));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReviewRetry_ClosesOnlyTheMatchingBriefingAfterTheWriteSucceeds(bool useRetryButton)
+    {
+        store.SaveOpeningTrainingScheduledActions(Player, [Schedule("retry", target)]);
+        OpeningTrainerWindowViewModel trainer = CreateTrainerWithPendingCompletion(completionFailures: 2);
+        trainer.GoToSelectionCommand.Execute(null);
+        trainer.StartRecommendedStudyCommand.Execute(null);
+        Assert.True(trainer.IsOverviewPageVisible);
+
+        var retry = useRetryButton ? trainer.RetryScheduledReviewCompletionCommand : trainer.StartGuidedStudyCommand;
+        retry.Execute(null);
+        Assert.True(trainer.IsOverviewPageVisible);
+        Assert.True(trainer.CanRetryScheduledReviewCompletion);
+        Assert.Equal("retry", Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
+
+        retry.Execute(null);
+        Assert.True(trainer.IsSelectionPageVisible);
+        Assert.False(trainer.CanRetryScheduledReviewCompletion);
+        Assert.Empty(store.ListDueOpeningTrainingScheduledActions(Player, Now));
+        Assert.Single(store.ListOpeningTrainingSessionResults(Player));
+
+        trainer.StartGuidedStudyCommand.Execute(null);
+        Assert.NotEqual(target, OpeningPositionKeyBuilder.BuildKey(trainer.PreviewFen));
+        Assert.Single(store.ListOpeningTrainingSessionResults(Player));
+    }
+
+    [Fact]
+    public void ReviewRetry_DoesNotCloseAnotherPlayersBriefing()
+    {
+        const string otherPlayer = "another-player";
+        store.SaveOpeningTrainingScheduledActions(Player, [Schedule("retry", target)]);
+        store.SaveOpeningTrainingScheduledActions(otherPlayer, [Schedule("other-review", target) with { PlayerKey = otherPlayer }]);
+        OpeningTrainerWindowViewModel trainer = CreateTrainerWithPendingCompletion();
+        trainer.GoToSelectionCommand.Execute(null);
+        trainer.AdvancedPlayerKey = otherPlayer;
+        trainer.StartRecommendedStudyCommand.Execute(null);
+        Assert.True(trainer.IsOverviewPageVisible);
+
+        trainer.RetryScheduledReviewCompletionCommand.Execute(null);
+
+        Assert.True(trainer.IsOverviewPageVisible);
+        Assert.False(trainer.CanRetryScheduledReviewCompletion);
+        Assert.Empty(store.ListDueOpeningTrainingScheduledActions(Player, Now));
+        Assert.Equal("other-review", Assert.Single(store.ListDueOpeningTrainingScheduledActions(otherPlayer, Now)).Id);
+        trainer.StartGuidedStudyCommand.Execute(null);
+        Assert.True(trainer.IsStudyPageVisible);
+        Assert.Equal(target, OpeningPositionKeyBuilder.BuildKey(trainer.PreviewFen));
+    }
+
+    [Fact]
+    public void UnavailableReviewMessage_StaysVisibleWithAnEarlierPendingCompletion()
+    {
+        const string otherPlayer = "another-player";
+        store.SaveOpeningTrainingScheduledActions(Player, [Schedule("retry", target)]);
+        store.SaveOpeningTrainingScheduledActions(otherPlayer,
+            [Schedule("unavailable", new OpeningPositionKey("missing")) with { PlayerKey = otherPlayer }]);
+        OpeningTrainerWindowViewModel trainer = CreateTrainerWithPendingCompletion();
+        trainer.GoToSelectionCommand.Execute(null);
+        trainer.AdvancedPlayerKey = otherPlayer;
+        StartToday(trainer, viaBriefing: false);
+
+        string unavailable = Localizer.Text(LocalizedStrings.OpeningTrainerReviewPositionUnavailable);
+        Assert.Equal(unavailable, trainer.ScheduledReviewMessage);
+        Assert.True(trainer.RetryScheduledReviewCompletionCommand.CanExecute(null));
+
+        trainer.RetryScheduledReviewCompletionCommand.Execute(null);
+
+        Assert.Equal(unavailable, trainer.ScheduledReviewMessage);
+        Assert.False(trainer.CanRetryScheduledReviewCompletion);
+        Assert.Empty(store.ListDueOpeningTrainingScheduledActions(Player, Now));
+        Assert.Equal("unavailable", Assert.Single(store.ListDueOpeningTrainingScheduledActions(otherPlayer, Now)).Id);
     }
 
     [Theory]
@@ -408,6 +474,20 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
     private OpeningTrainerWindowViewModel CreateTrainer(RepertoireSide side = RepertoireSide.White)
         => new(workspace) { AdvancedPlayerKey = Player, SelectedSide = side };
 
+    private OpeningTrainerWindowViewModel CreateTrainerWithPendingCompletion(int completionFailures = 1)
+    {
+        OpeningTrainerWorkspaceService failingWorkspace = new(
+            store, store, store, store, new FailReviewCompletion(store, completionFailures), null, new FixedClock());
+        OpeningTrainerWindowViewModel trainer = new(failingWorkspace) { AdvancedPlayerKey = Player, SelectedSide = RepertoireSide.White };
+        StartToday(trainer, viaBriefing: false);
+        trainer.MoveInput = "c2c3";
+        trainer.EvaluateMoveCommand.Execute(null);
+        Assert.True(trainer.HasScheduledReviewMessage);
+        Assert.True(trainer.RetryScheduledReviewCompletionCommand.CanExecute(null));
+        Assert.Single(store.ListOpeningTrainingSessionResults(Player));
+        return trainer;
+    }
+
     private static void StartToday(OpeningTrainerWindowViewModel trainer, bool viaBriefing)
     {
         if (viaBriefing)
@@ -428,10 +508,8 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
 
     public void Dispose() => temp.Delete(recursive: true);
 
-    private sealed class FailFirstReviewCompletion(SqliteAnalysisStore store) : IOpeningTrainingHistoryStore
+    private sealed class FailReviewCompletion(SqliteAnalysisStore store, int failuresRemaining) : IOpeningTrainingHistoryStore
     {
-        private bool failed;
-
         public void SaveOpeningTrainingSessionResult(OpeningTrainingSessionResult result)
             => store.SaveOpeningTrainingSessionResult(result);
 
@@ -443,9 +521,9 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
 
         public void MarkOpeningTrainingScheduledActionCompleted(string playerKey, string actionId, DateTime completedUtc)
         {
-            if (!failed)
+            if (failuresRemaining > 0)
             {
-                failed = true;
+                failuresRemaining--;
                 throw new InvalidOperationException("Simulated SQLite busy error.");
             }
 
