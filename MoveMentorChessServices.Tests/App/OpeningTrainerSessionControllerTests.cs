@@ -64,7 +64,7 @@ public sealed class OpeningTrainerSessionControllerTests
                 ]));
             Guid retiRootId = Assert.Single(tree.Edges, edge => edge.MoveUci == "d5c4").ToNodeId;
             OpeningPositionNode root = Assert.Single(tree.Nodes, node => node.Id == retiRootId);
-            SqliteAnalysisStore store = new(Path.Combine(temp.FullName, "trainer.db"));
+            SqliteAnalysisStore store = new(Path.Join(temp.FullName, "trainer.db"));
             store.SaveOpeningTree(tree);
             OpeningLineCatalogItem line = OpeningLineCatalogBuilder.CreateItem(
                 "A09", "Reti Accepted", string.Empty, RepertoireSide.White,
