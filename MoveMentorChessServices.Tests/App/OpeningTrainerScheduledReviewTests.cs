@@ -29,10 +29,21 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
 
             1. e4 c5 2. c3 Nf6 3. e5 Nd5 *
             """;
+        const string unrelatedPgn = """
+            [Event "Unrelated book position"]
+            [White "White"]
+            [Black "Black"]
+            [Result "*"]
+
+            1. d4 d5 2. c4 e6 *
+            """;
         ImportedGame game = PgnGameParser.Parse(pgn);
+        ImportedGame unrelatedGame = PgnGameParser.Parse(unrelatedPgn);
         OpeningGameParser parser = new();
-        OpeningTreeBuildResult tree = new OpeningTreePostProcessor().Process(
-            new OpeningTreeBuilder().Build([new OpeningParsedGame(game, parser.Parse(game)) { Metadata = OpeningPgnMetadataParser.Parse(pgn) }]));
+        OpeningTreeBuildResult tree = new OpeningTreeBuilder().Build([
+                new OpeningParsedGame(game, parser.Parse(game)) { Metadata = OpeningPgnMetadataParser.Parse(pgn) },
+                new OpeningParsedGame(unrelatedGame, parser.Parse(unrelatedGame))
+            ]);
         ChessGame board = new();
         OpeningPositionKey start = OpeningPositionKeyBuilder.BuildKey(board.GetFen());
         Guid whiteRoot = Assert.Single(tree.Nodes, node => node.PositionKey == start.Value).Id;
@@ -40,7 +51,12 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         OpeningPositionKey afterE4 = OpeningPositionKeyBuilder.BuildKey(board.GetFen());
         Guid blackRoot = Assert.Single(tree.Nodes, node => node.PositionKey == afterE4.Value).Id;
         // The fixture uses one catalog root per side; equal-frequency tags must not pick a different ply.
-        store.SaveOpeningTree(tree with { Tags = tree.Tags.Where(tag => tag.NodeId == whiteRoot || tag.NodeId == blackRoot).ToList() });
+        store.SaveOpeningTree(new OpeningTreePostProcessor().Process(tree with
+        {
+            Tags = tree.Tags.Where(tag => tag.NodeId == whiteRoot || tag.NodeId == blackRoot).ToList(),
+            // Keep the unrelated position in the book without changing the catalog's main route.
+            Edges = tree.Edges.Where(edge => edge.FromNodeId != whiteRoot || edge.MoveUci == "e2e4").ToList()
+        }));
         workspace = new(store, new FixedClock());
         line = Assert.Single(workspace.ListOpeningLines(null, RepertoireSide.White));
         Assert.True(board.TryApplyUci("c7c5", out _, out _));
@@ -113,10 +129,13 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         OpeningTrainingPosition later = workspace.RebuildContinuationAfterAcceptedMove(session, 0, first, played)
             .Positions.Single(position => position.OpeningBranchKey == branch.BranchKey && position.BetterMove == "e5");
         Assert.NotEqual(branch.ResultingPositionKey, later.OpeningPositionKey);
-        Assert.Equal(OpeningTrainingScore.Wrong, workspace.Evaluate(later, "d2d4").Score);
+        OpeningTrainingAttemptResult missed = workspace.Evaluate(later, "d2d4");
+        Assert.Equal(OpeningTrainingScore.Wrong, missed.Score);
+        OpeningTrainingSessionResult source = workspace.SaveSessionResult(
+            session with { Positions = [later] }, [missed], OpeningTrainingSessionOutcome.Completed);
 
         OpeningTrainingScheduledAction review = Schedule("later-branch", later.OpeningPositionKey, priority: 10)
-            with { BranchKey = later.OpeningBranchKey };
+            with { SessionId = source.SessionId, BranchKey = later.OpeningBranchKey };
         store.SaveOpeningTrainingScheduledActions(Player, [review, review with { Id = "other", Priority = 1 }]);
         OpeningTrainerWindowViewModel trainer = CreateTrainer();
 
@@ -131,7 +150,49 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
 
         Assert.True(trainer.IsResultsPageVisible);
         Assert.Equal("other", Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
-        Assert.Contains(review.Id, Assert.Single(store.ListOpeningTrainingSessionResults(Player)).CompletedNextActionIds!);
+        OpeningTrainingSessionResult completed = Assert.Single(
+            store.ListOpeningTrainingSessionResults(Player), result => result.SessionId != source.SessionId);
+        Assert.Contains(review.Id, completed.CompletedNextActionIds!);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Today_RequiresTheExactBranchPositionInThePlayersOwnSession(bool foreignSession)
+    {
+        Assert.True(workspace.TryGetOverview(line, Player, out OpeningTrainerOverview? overview));
+        OpeningTrainingBranch branch = Assert.Single(overview!.CommonBranches);
+        ChessGame board = new();
+        board.ApplyPgn("1. d4 d5");
+        OpeningPositionKey unrelated = OpeningPositionKeyBuilder.BuildKey(board.GetFen());
+        Assert.NotEmpty(new OpeningTheoryQueryService(store).GetTopMovesForPositionKey(unrelated.Value));
+
+        OpeningTrainingRecordedAttempt attempt = new()
+        {
+            OpeningLineKey = line.LineKey,
+            PositionKey = unrelated,
+            BranchKey = foreignSession ? branch.BranchKey : null,
+            RecordedUtc = Now.AddDays(-1)
+        };
+        OpeningTrainingSessionResult source = new()
+        {
+            SessionId = "legacy-source",
+            PlayerKey = foreignSession ? "another-player" : Player,
+            CompletedUtc = Now.AddDays(-1),
+            Attempts = [attempt],
+            ReviewItems = [new OpeningReviewItem(branch.BranchKey, target, null, Now, 2, 0, 1, 1, OpeningLineKey: line.LineKey)]
+        };
+        store.SaveOpeningTrainingSessionResult(source);
+        OpeningTrainingScheduledAction review = Schedule("legacy-mixed", unrelated)
+            with { SessionId = source.SessionId, BranchKey = branch.BranchKey };
+        store.SaveOpeningTrainingScheduledActions(Player, [review]);
+
+        OpeningTrainerWindowViewModel trainer = CreateTrainer();
+        StartToday(trainer, viaBriefing: false);
+
+        Assert.False(trainer.IsStudyPageVisible);
+        Assert.True(trainer.HasScheduledReviewMessage);
+        Assert.Equal(review.Id, Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
     }
 
     [Theory]
@@ -154,6 +215,18 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         {
             BranchKey = reason == "missing-branch" ? new OpeningBranchKey("missing") : branch.BranchKey
         };
+        store.SaveOpeningTrainingSessionResult(new OpeningTrainingSessionResult
+        {
+            SessionId = review.SessionId,
+            PlayerKey = Player,
+            CompletedUtc = Now.AddDays(-1),
+            Attempts = [new OpeningTrainingRecordedAttempt
+            {
+                OpeningLineKey = review.LineKey,
+                BranchKey = review.BranchKey,
+                PositionKey = review.PositionKey
+            }]
+        });
         store.SaveOpeningTrainingScheduledActions(Player, [review]);
         OpeningTrainerWindowViewModel trainer = CreateTrainer();
 
@@ -162,7 +235,7 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         Assert.False(trainer.IsStudyPageVisible);
         Assert.True(trainer.HasScheduledReviewMessage);
         Assert.Equal(review.Id, Assert.Single(store.ListDueOpeningTrainingScheduledActions(Player, Now)).Id);
-        Assert.Empty(store.ListOpeningTrainingSessionResults(Player));
+        Assert.Equal(review.SessionId, Assert.Single(store.ListOpeningTrainingSessionResults(Player)).SessionId);
     }
 
     [Theory]

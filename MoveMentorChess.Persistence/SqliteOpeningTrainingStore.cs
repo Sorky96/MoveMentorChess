@@ -60,6 +60,18 @@ internal static class SqliteOpeningTrainingStore
         statement.StepUntilDone();
     }
 
+    public static OpeningTrainingSessionResult? FindSessionResult(SqliteDatabase database, string playerKey, string sessionId)
+    {
+        using SqliteStatement statement = database.Prepare("""
+            SELECT payload_json
+            FROM opening_training_session_results
+            WHERE session_id = ?1 AND player_key = ?2;
+            """);
+        statement.BindText(1, sessionId);
+        statement.BindText(2, SqliteOpeningTrainingDataConverters.NormalizePlayerKey(playerKey));
+        return statement.Step() == SqliteRow ? ReadSessionResult(statement) : null;
+    }
+
     public static IReadOnlyList<OpeningTrainingSessionResult> ListSessionResults(
         SqliteDatabase database,
         string? playerKey = null,
@@ -84,15 +96,7 @@ internal static class SqliteOpeningTrainingStore
 
         while (statement.Step() == SqliteRow)
         {
-            string? payload = statement.GetText(0);
-            if (string.IsNullOrWhiteSpace(payload))
-            {
-                continue;
-            }
-
-            OpeningTrainingSessionResult? result = JsonSerializer.Deserialize<OpeningTrainingSessionResult>(
-                payload,
-                SqliteOpeningTrainingDataConverters.JsonOptions);
+            OpeningTrainingSessionResult? result = ReadSessionResult(statement);
             if (result is not null)
             {
                 results.Add(result);
@@ -100,5 +104,13 @@ internal static class SqliteOpeningTrainingStore
         }
 
         return results;
+    }
+
+    private static OpeningTrainingSessionResult? ReadSessionResult(SqliteStatement statement)
+    {
+        string? payload = statement.GetText(0);
+        return string.IsNullOrWhiteSpace(payload)
+            ? null
+            : JsonSerializer.Deserialize<OpeningTrainingSessionResult>(payload, SqliteOpeningTrainingDataConverters.JsonOptions);
     }
 }

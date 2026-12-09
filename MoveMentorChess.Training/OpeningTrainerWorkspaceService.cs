@@ -456,7 +456,7 @@ public sealed class OpeningTrainerWorkspaceService
             // A rebuilt continuation keeps the selected branch key but may start several plies after it.
             OpeningTrainingPosition? branchPrompt = session.Positions.FirstOrDefault(candidate =>
                 candidate.OpeningBranchKey == branchKey && candidate.Mode == OpeningTrainingMode.BranchAwareness);
-            if (branchPrompt is not null)
+            if (branchPrompt is not null && HasSavedBranchContinuation(action))
             {
                 position = BuildScheduledBranchContinuation(branchPrompt, positionKey);
             }
@@ -475,6 +475,32 @@ public sealed class OpeningTrainerWorkspaceService
             IncludedSources = [position.SourceKind],
             SourceSummaries = [new OpeningTrainingSourceSummary(position.SourceKind, 1, session.Lines.Count, [position.Eco])]
         };
+    }
+
+    private bool HasSavedBranchContinuation(OpeningTrainingScheduledAction action)
+    {
+        if (string.IsNullOrWhiteSpace(action.SessionId))
+        {
+            return false;
+        }
+
+        // Older reminders can mix an attempt's position with a different review item's branch.
+        // Match the complete target against a single record from the originating session.
+        OpeningTrainingSessionResult? source = historyStore?.FindOpeningTrainingSessionResult(action.PlayerKey, action.SessionId);
+        if (source is null)
+        {
+            return false;
+        }
+
+        return source.Attempts.Count > 0
+            ? source.Attempts.Any(attempt =>
+                attempt.OpeningLineKey == action.LineKey
+                && attempt.BranchKey == action.BranchKey
+                && attempt.PositionKey == action.PositionKey)
+            : source.ReviewItems?.Any(item =>
+                item.OpeningLineKey == action.LineKey
+                && item.BranchKey == action.BranchKey
+                && item.PositionKey == action.PositionKey) == true;
     }
 
     private OpeningTrainingPosition? BuildScheduledBranchContinuation(
