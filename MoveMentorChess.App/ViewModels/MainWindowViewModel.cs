@@ -623,6 +623,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
 
         cachedAnalysisResultsBySide.Clear();
         cachedAnalysisResult = null;
+        ClearSelection();
         ApplyAnalysisToImportedMoves();
         ApplyAnalysisFilter();
         OnImportedReplayStateChanged();
