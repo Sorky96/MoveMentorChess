@@ -163,6 +163,7 @@ jobs:
 
           args=(--verify-tag --draft --generate-notes --title "MoveMentorChess $tag")
           if [[ "$tag" == *-* ]]; then args+=(--prerelease); fi
-          notes=$'## Installation\n\nDownload and extract the Windows x64 ZIP, then run `MoveMentorChess.App.exe`. No separate .NET runtime is required. Stockfish must be installed separately for analysis.'
+          notes=$'MoveMentorChess is a local chess training app for PGN review, engine-assisted analysis, and opening practice.\n\n## Installation\n\nDownload and extract the Windows x64 ZIP, then run `MoveMentorChess.App.exe`. No separate .NET runtime is required. Stockfish must be installed separately for analysis.'
+          printf -v notes '%s\n\n[Code signing policy](https://github.com/%s/blob/%s/CODE_SIGNING.md) · [Privacy notice](https://github.com/%s/blob/%s/PRIVACY.md)' "$notes" "$GH_REPO" "$GITHUB_SHA" "$GH_REPO" "$GITHUB_SHA"
           printf -v notes '%s\n\nSource commit: `%s`.' "$notes" "$GITHUB_SHA"
           gh release create "$tag" "dist/$zip" "dist/$zip.sha256" "${args[@]}" --notes "$notes"
