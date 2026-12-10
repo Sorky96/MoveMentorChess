@@ -1,0 +1,29 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:MoveMentorChess.App.Localization"
+        x:Class="MoveMentorChess.App.Views.ChessComImportWindow"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Title="{loc:Localize ChessComImportTitle}">
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock Text="{loc:Localize ChessComImportIntro}" TextWrapping="Wrap" />
+    <TextBlock Text="{loc:Localize ChessComImportUsername}" />
+    <TextBox x:Name="UsernameInput" MaxLength="32"
+             AutomationProperties.Name="{loc:Localize ChessComImportUsername}" />
+    <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto">
+      <TextBlock Text="{loc:Localize ChessComImportYear}" />
+      <TextBlock Grid.Column="2" Text="{loc:Localize ChessComImportMonth}" />
+      <NumericUpDown x:Name="YearInput" Grid.Row="1" Minimum="2000" FormatString="0"
+                     AutomationProperties.Name="{loc:Localize ChessComImportYear}" />
+      <NumericUpDown x:Name="MonthInput" Grid.Row="1" Grid.Column="2" Minimum="1" Maximum="12" FormatString="0"
+                     AutomationProperties.Name="{loc:Localize ChessComImportMonth}" />
+    </Grid>
+    <TextBlock x:Name="ImportStatus" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Click="Cancel_Click" IsCancel="True" Content="{loc:Localize SettingsCancel}" />
+      <Button x:Name="ImportButton" Click="Import_Click" IsDefault="True" Content="{loc:Localize PgnImportImport}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

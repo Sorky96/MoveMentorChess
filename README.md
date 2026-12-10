@@ -9,6 +9,7 @@ A chess training app built with Avalonia for manual play, PGN review, engine-ass
 - undo support
 - PGN import
 - batch PGN file import with player detection
+- monthly import of public Chess.com games by username
 - step-by-step replay of imported moves
 - Stockfish-assisted game analysis and saved analysis history
 - external engine top-move suggestions (`MultiPV`)
@@ -29,6 +30,8 @@ Download the Windows x64 self-contained ZIP from [GitHub Releases](https://githu
 For analysis, download Stockfish from its official site and select the executable in **Settings**. The app can open and replay PGN files without Stockfish. A local language model is optional.
 
 See the [Code signing policy](CODE_SIGNING.md) and [privacy notice](PRIVACY.md).
+
+Use **Import from Chess.com** to enter a username and choose a year and month. Public PGNs are downloaded via the [Chess.com Published-Data API](https://www.chess.com/news/view/published-data-api) and saved in the same local game library as imported PGN files. Games with custom starting positions and games that fail replay validation are reported as skipped. MoveMentorChess is an independent project with no affiliation with Chess.com.
 
 For maintainers, see the [release checklist](RELEASING.md).
 

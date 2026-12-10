@@ -585,4 +585,16 @@
   <data name="OpeningTrainerRetryReviewCompletion" xml:space="preserve"><value>Tentar concluir a revisão novamente</value></data>
   <data name="OpeningTrainerReviewCompletionPending" xml:space="preserve"><value>Sua resposta foi salva, mas a revisão ainda está pendente.</value></data>
   <data name="OpeningTrainerReviewPositionUnavailable" xml:space="preserve"><value>A posição original está indisponível. A revisão continua pendente.</value></data>
+  <data name="ChessComImportTitle" xml:space="preserve"><value>Importar do Chess.com</value></data>
+  <data name="ChessComImportIntro" xml:space="preserve"><value>Baixe partidas públicas de um mês. O MoveMentorChess é desenvolvido de forma independente e não tem vínculo com o Chess.com.</value></data>
+  <data name="ChessComImportUsername" xml:space="preserve"><value>Nome de usuário do Chess.com</value></data>
+  <data name="ChessComImportYear" xml:space="preserve"><value>Ano</value></data>
+  <data name="ChessComImportMonth" xml:space="preserve"><value>Mês (1–12)</value></data>
+  <data name="ChessComImportInvalidUsername" xml:space="preserve"><value>Digite um nome de usuário do Chess.com com letras, números, sublinhados ou hífens.</value></data>
+  <data name="ChessComImportInvalidDate" xml:space="preserve"><value>Informe um ano e um mês válidos até o mês atual.</value></data>
+  <data name="ChessComImportDownloading" xml:space="preserve"><value>Baixando partidas do Chess.com…</value></data>
+  <data name="ChessComImportNoGames" xml:space="preserve"><value>Nenhuma partida pública encontrada. Confira o nome de usuário e o mês.</value></data>
+  <data name="ChessComImportTimeout" xml:space="preserve"><value>O tempo limite do download foi atingido. Tente novamente.</value></data>
+  <data name="ChessComImportRateLimited" xml:space="preserve"><value>O Chess.com está limitando solicitações. Aguarde um momento e tente novamente.</value></data>
+  <data name="ChessComImportFailed" xml:space="preserve"><value>Não foi possível baixar as partidas do Chess.com. Verifique a conexão e tente novamente.</value></data>
 </root>

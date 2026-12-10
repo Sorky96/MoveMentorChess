@@ -100,8 +100,11 @@
         </Border>
 
         <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-          <Button x:Name="PastePgnButton" Grid.Row="0" Grid.Column="0" Height="36" Margin="0,0,6,0" HorizontalAlignment="Stretch" Click="PgnImportButton_Click" Content="PASTE PGN" />
-          <Button x:Name="LoadPgnFileButton" Grid.Row="0" Grid.Column="1" Height="36" Margin="6,0,0,0" HorizontalAlignment="Stretch" Click="LoadPgnFileButton_Click" Content="LOAD PGN FILE" />
+          <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,12,*,12,*">
+            <Button x:Name="PastePgnButton" Height="36" HorizontalAlignment="Stretch" Click="PgnImportButton_Click" Content="PASTE PGN" />
+            <Button x:Name="LoadPgnFileButton" Grid.Column="2" Height="36" HorizontalAlignment="Stretch" Click="LoadPgnFileButton_Click" Content="LOAD PGN FILE" />
+            <Button x:Name="ChessComImportButton" Grid.Column="4" Height="36" HorizontalAlignment="Stretch" Click="ChessComImportButton_Click" />
+          </Grid>
 
           <Button x:Name="ApplyNextButton" Grid.Row="1" Grid.Column="0" Height="36" Margin="0,8,6,0" HorizontalAlignment="Stretch" Command="{Binding ApplyNextImportedMoveCommand}" Content="APPLY NEXT" />
           <Button x:Name="ApplySelectedButton" Grid.Row="1" Grid.Column="1" Height="36" Margin="6,8,0,0" HorizontalAlignment="Stretch" Command="{Binding ApplySelectedImportedMoveCommand}" Content="APPLY SELECTED" />
