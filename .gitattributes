@@ -44,6 +44,12 @@
 #*.png   binary
 #*.gif   binary
 
+# Exclude tracking images and their duplicate fixtures from source archives.
+/MoveMentorChess.Tracking/Images export-ignore
+/MoveMentorChess.Tracking/TrackingTemplates export-ignore
+/MoveMentorChessServices.Tests/Fixtures/TestScreen.png export-ignore
+/MoveMentorChessServices.Tests/Fixtures/TestScreen2.png export-ignore
+
 ###############################################################################
 # diff behavior for common document formats
 # 

@@ -20,8 +20,7 @@ $required = @(
     'MoveMentorChess.App.runtimeconfig.json',
     'MoveMentorChess.App.deps.json',
     'OpeningSeed/opening-seed.db',
-    'Images/wK.png',
-    'Images/bK.png',
+    'OpeningSeed/provenance.json',
     'tessdata/eng.traineddata'
 )
 if ($Mode -eq 'self-contained') {
@@ -32,6 +31,18 @@ foreach ($relativePath in $required) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) {
         throw "Missing or empty publish output: $relativePath"
     }
+}
+
+foreach ($directory in 'Images', 'TrackingTemplates') {
+    if (Test-Path -LiteralPath (Join-Path $PublishDirectory $directory)) {
+        throw "Unverified tracking assets must be excluded from the release: $directory"
+    }
+}
+
+$seed = Join-Path $PublishDirectory 'OpeningSeed/opening-seed.db'
+$seedProvenance = Get-Content -LiteralPath (Join-Path $PublishDirectory 'OpeningSeed/provenance.json') -Raw | ConvertFrom-Json
+if ((Get-FileHash -LiteralPath $seed -Algorithm SHA256).Hash -ine $seedProvenance.seedSha256) {
+    throw 'The packaged opening seed does not match its provenance manifest.'
 }
 
 # Keep the OCR attribution tied to the exact model verified against upstream.

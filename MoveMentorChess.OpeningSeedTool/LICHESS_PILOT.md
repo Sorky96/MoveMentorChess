@@ -1,8 +1,9 @@
 # Opening seed provenance pilot
 
-This is a reproducible experiment, not the bundled opening seed. It does not
-change `MoveMentorChess.Persistence/OpeningSeed/opening-seed.db` or clear it for
-redistribution.
+This page documents the experiment that produced the bundled Lichess opening
+seed. The short pilot and comparisons below describe the historical experiment.
+See the [bundled seed provenance](../MoveMentorChess.Persistence/OpeningSeed/provenance.json)
+for the exact full-month artifact selected for distribution.
 
 ## Pinned source
 
