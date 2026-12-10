@@ -805,8 +805,10 @@ public sealed class SqliteAnalysisStoreTests
         }
     }
 
-    [Fact]
-    public void SqliteAnalysisStore_DeletesImportedGameTogetherWithAnalysisData()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SqliteAnalysisStore_DeletesGameWideDataEvenWhenOnlyAnalysisWasSaved(bool saveImportedGame)
     {
         string databasePath = CreateTempDatabasePath();
 
@@ -829,8 +831,20 @@ public sealed class SqliteAnalysisStoreTests
                         new MoveExplanation("Short", "Hint", "Detailed"))
                 ]);
 
-            store.SaveImportedGame(game);
-            store.SaveResult(key, result);
+            if (saveImportedGame)
+            {
+                store.SaveResult(key, result);
+            }
+            else
+            {
+                // Older or partially deleted profiles may still have the result without its imported-game row.
+                using SqliteDatabase database = new(databasePath);
+                SqliteAnalysisResultStore.SaveResult(database, key, result, DateTime.UnixEpoch);
+            }
+
+            Assert.Equal(saveImportedGame, store.TryLoadImportedGame(fingerprint, out _));
+            ImportedGame other = PgnGameParser.Parse(GameTwoPgn);
+            store.SaveImportedGame(other);
             store.SaveWindowState(fingerprint, new AnalysisWindowState(PlayerSide.White, 1, 2));
 
             bool deleted = store.DeleteImportedGame(fingerprint);
@@ -840,13 +854,52 @@ public sealed class SqliteAnalysisStoreTests
             Assert.False(store.TryLoadResult(key, out _));
             Assert.False(store.TryLoadWindowState(fingerprint, out _));
             Assert.Empty(store.ListMoveAnalyses());
-            Assert.Empty(store.ListImportedGames());
+            Assert.Single(store.ListImportedGames());
+            Assert.True(store.TryLoadImportedGame(GameFingerprint.Compute(other.PgnText), out _));
+            Assert.False(store.DeleteImportedGame(fingerprint));
             Assert.Empty(store.ListResults());
         }
         finally
         {
             DeleteTempDatabase(databasePath);
         }
+    }
+
+    [Fact]
+    public void DeleteImportedGame_RollsBackAllDeletesIfRemovingThePgnFails()
+    {
+        using TempDatabaseDirectory files = new();
+        SqliteAnalysisStore store = new(files.LocalDatabasePath);
+        ImportedGame game = PgnGameParser.Parse(GameOnePgn);
+        string fingerprint = GameFingerprint.Compute(game.PgnText);
+        GameAnalysisCacheKey white = GameAnalysisCache.CreateKey(game, PlayerSide.White, new EngineAnalysisOptions());
+        GameAnalysisCacheKey black = GameAnalysisCache.CreateKey(game, PlayerSide.Black, new EngineAnalysisOptions());
+        MoveAnalysisResult move = CreateMoveAnalysis(3, 2, GamePhase.Opening, MoveQualityBucket.Mistake, 145, "missed_tactic");
+
+        store.SaveImportedGame(game);
+        store.SaveResult(white, new GameAnalysisResult(game, PlayerSide.White, [move.Replay], [move], []));
+        store.SaveResult(black, new GameAnalysisResult(game, PlayerSide.Black, [], [], []));
+        store.SaveWindowState(fingerprint, new AnalysisWindowState(PlayerSide.White, 1, 2));
+        store.SaveMoveAdviceFeedback(CreateFeedback(white, move, AdviceFeedbackKind.WrongLabel, "hanging_piece", "keep me"));
+
+        using (SqliteDatabase database = new(files.LocalDatabasePath))
+        {
+            database.ExecuteNonQuery("""
+                CREATE TRIGGER reject_pgn_delete BEFORE DELETE ON imported_games
+                BEGIN SELECT RAISE(ABORT, 'PGN delete rejected'); END;
+                """);
+        }
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => store.DeleteImportedGame(fingerprint));
+        Assert.Contains("PGN delete rejected", error.Message, StringComparison.Ordinal);
+
+        SqliteAnalysisStore reopened = new(files.LocalDatabasePath);
+        Assert.True(reopened.TryLoadImportedGame(fingerprint, out _));
+        Assert.True(reopened.TryLoadResult(white, out _));
+        Assert.True(reopened.TryLoadResult(black, out _));
+        Assert.Single(reopened.ListMoveAnalyses());
+        Assert.True(reopened.TryLoadWindowState(fingerprint, out _));
+        Assert.Single(reopened.ListMoveAdviceFeedback());
     }
 
     [Fact]

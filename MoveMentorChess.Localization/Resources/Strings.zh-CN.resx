@@ -267,7 +267,10 @@
   <data name="SavedAnalysesFilterPlaceholder" xml:space="preserve"><value>按棋手、开局、结果或标签筛选...</value></data>
   <data name="SavedAnalysesLoadGame" xml:space="preserve"><value>加载对局</value></data>
   <data name="SavedAnalysesOpenAnalysis" xml:space="preserve"><value>打开分析</value></data>
-  <data name="SavedAnalysesDeleteSelected" xml:space="preserve"><value>删除所选</value></data>
+  <data name="SavedGamesDeleteGame" xml:space="preserve"><value>删除棋局…</value></data>
+  <data name="SavedGamesDeleteGameTitle" xml:space="preserve"><value>删除棋局</value></data>
+  <data name="SavedGamesDeleteGameWarning" xml:space="preserve"><value>删除已保存的棋局 {0} 对 {1}（{2}）、该棋局的所有分析及所有手动走法反馈？此操作无法撤销。</value></data>
+  <data name="SavedGamesDeleteFailed" xml:space="preserve"><value>无法删除已保存的棋局。</value></data>
   <data name="SavedAnalysesPlayers" xml:space="preserve"><value>棋手</value></data>
   <data name="SavedAnalysesSideHeader" xml:space="preserve"><value>执方</value></data>
   <data name="SavedAnalysesDateHeader" xml:space="preserve"><value>日期</value></data>

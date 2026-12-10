@@ -1,4 +1,5 @@
 using MoveMentorChess.App.ViewModels;
+using MoveMentorChess.App.Views;
 using MoveMentorChess.Persistence;
 using Xunit;
 
@@ -61,6 +62,24 @@ public sealed class AnalysisResultCacheAdapterTests
         Assert.Equal("game-1", store.DeletedGameFingerprint);
         Assert.Equal("game-1", cache.RemovedGameFingerprint);
         Assert.Equal(1, cache.RemoveGameCallCount);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SavedGames_DeletesOnlyWhenExplicitlyConfirmed(bool? confirmation)
+    {
+        RecordingAnalysisResultCache cache = new();
+        FakeAnalysisStore store = new(deleteImportedGameResult: true);
+        DefaultSavedLibraryDataService dataService = new(() => store, cache);
+
+        bool deleted = await SavedGamesWindow.DeleteConfirmedGameAsync(
+            dataService, "selected-game", () => Task.FromResult(confirmation));
+
+        Assert.Equal(confirmation == true, deleted);
+        Assert.Equal(confirmation == true ? "selected-game" : null, store.DeletedGameFingerprint);
+        Assert.Equal(confirmation == true ? "selected-game" : null, cache.RemovedGameFingerprint);
     }
 
     [Fact]

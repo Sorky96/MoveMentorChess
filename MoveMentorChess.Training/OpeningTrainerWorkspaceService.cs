@@ -125,51 +125,117 @@ public sealed class OpeningTrainerWorkspaceService
     }
 
     public TrainingRecommendationCard? GetRecommendationForToday(string? playerKey, RepertoireSide side, int limit = 120)
-    {
-        IReadOnlyList<OpeningLineCatalogItem> availableLines = ListOpeningLines(null, side, limit);
-        IReadOnlyList<OpeningReviewItem> reviewItems = historyStore?.ListOpeningReviewItems(playerKey, 2000) ?? [];
-        IReadOnlyList<OpeningTrainingSessionResult> sessionResults = historyStore?.ListOpeningTrainingSessionResults(playerKey, 200) ?? [];
-        IReadOnlyList<OpeningTrainingScheduledAction> dueActions = historyStore?.ListDueOpeningTrainingScheduledActions(playerKey, UtcNow, 50) ?? [];
-
-        return RecommendToday(playerKey, availableLines, reviewItems, sessionResults, dueActions);
-    }
+        => BuildToday(playerKey, side, limit, planActions: null, out _, out _, out _);
 
     public PlayerOpeningPlan GetPlayerOpeningPlan(string? playerKey, RepertoireSide side, int limit = 120)
-    {
-        IReadOnlyList<OpeningLineCatalogItem> availableLines = ListOpeningLines(null, side, limit);
-        IReadOnlyList<OpeningReviewItem> reviewItems = historyStore?.ListOpeningReviewItems(playerKey, 2000) ?? [];
-        IReadOnlyList<OpeningTrainingSessionResult> sessionResults = historyStore?.ListOpeningTrainingSessionResults(playerKey, 200) ?? [];
-        IReadOnlyList<OpeningTrainingScheduledAction> dueActions = historyStore?.ListDueOpeningTrainingScheduledActions(playerKey, UtcNow, 50) ?? [];
-        TrainingRecommendationCard? recommendation = RecommendToday(playerKey, availableLines, reviewItems, sessionResults, dueActions);
+        => GetTodayRecommendationAndPlan(playerKey, side, limit).Plan;
 
-        return playerOpeningPlanService.BuildPlan(playerKey, recommendation, availableLines, reviewItems, sessionResults, dueActions);
+    public (TrainingRecommendationCard? Recommendation, PlayerOpeningPlan Plan) GetTodayRecommendationAndPlan(
+        string? playerKey, RepertoireSide side, int limit = 120)
+    {
+        List<OpeningTrainingScheduledAction> dueActions = [];
+        TrainingRecommendationCard? recommendation = BuildToday(playerKey, side, limit, dueActions,
+            out IReadOnlyList<OpeningLineCatalogItem> availableLines,
+            out IReadOnlyList<OpeningReviewItem> reviewItems,
+            out IReadOnlyList<OpeningTrainingSessionResult> sessionResults);
+
+        PlayerOpeningPlan plan = playerOpeningPlanService.BuildPlan(
+            playerKey, recommendation, availableLines, reviewItems, sessionResults, dueActions);
+        return (recommendation, plan);
     }
 
-    private TrainingRecommendationCard? RecommendToday(
+    private TrainingRecommendationCard? BuildToday(
         string? playerKey,
-        IReadOnlyList<OpeningLineCatalogItem> availableLines,
+        RepertoireSide side,
+        int limit,
+        List<OpeningTrainingScheduledAction>? planActions,
+        out IReadOnlyList<OpeningLineCatalogItem> availableLines,
+        out IReadOnlyList<OpeningReviewItem> reviewItems,
+        out IReadOnlyList<OpeningTrainingSessionResult> sessionResults)
+    {
+        reviewItems = historyStore?.ListOpeningReviewItems(playerKey, 2000) ?? [];
+        sessionResults = historyStore?.ListOpeningTrainingSessionResults(playerKey, 200) ?? [];
+        TrainingRecommendationCard? due = FindDueRecommendation(playerKey, side, reviewItems, sessionResults, planActions);
+        availableLines = due is null || planActions is not null ? ListOpeningLines(null, side, limit) : [];
+        return due ?? recommendationService.Recommend(playerKey, availableLines, reviewItems, sessionResults);
+    }
+
+    private TrainingRecommendationCard? FindDueRecommendation(
+        string? playerKey,
+        RepertoireSide side,
         IReadOnlyList<OpeningReviewItem> reviewItems,
         IReadOnlyList<OpeningTrainingSessionResult> sessionResults,
-        IReadOnlyList<OpeningTrainingScheduledAction> dueActions)
+        List<OpeningTrainingScheduledAction>? planActions)
     {
-        Dictionary<OpeningLineKey, OpeningTrainerOverview?> overviews = new();
-        return recommendationService.Recommend(playerKey, availableLines, reviewItems, sessionResults, dueActions, CanStartReview);
-
-        bool CanStartReview(OpeningLineCatalogItem item, OpeningTrainingScheduledAction action)
+        if (historyStore is null || openingTheory is null || string.IsNullOrWhiteSpace(playerKey))
         {
-            if (string.IsNullOrWhiteSpace(playerKey))
+            return null;
+        }
+
+        const int pageSize = 50;
+        const int planActionCount = 3;
+        DateTime now = UtcNow;
+        Dictionary<OpeningLineKey, OpeningLineCatalogItem?> lines = new();
+        Dictionary<OpeningLineKey, OpeningTrainerOverview?> overviews = new();
+        TrainingRecommendationCard? firstUnavailable = null;
+        TrainingRecommendationCard? launchable = null;
+
+        for (int offset = 0; ; offset += pageSize)
+        {
+            IReadOnlyList<OpeningTrainingScheduledAction> page =
+                historyStore.ListDueOpeningTrainingScheduledActionsPage(playerKey, now, pageSize, offset);
+            foreach (OpeningTrainingScheduledAction action in page)
             {
-                return false;
+                if (!OpeningTrainingRecommendationService.IsScheduledReminder(action) || action.LineKey is not { } key)
+                {
+                    continue;
+                }
+
+                if (!lines.TryGetValue(key, out OpeningLineCatalogItem? line))
+                {
+                    line = openingTheory.FindOpeningLine(key);
+                    lines[key] = line;
+                }
+
+                if (line is null || (side != RepertoireSide.Both && line.RepertoireSide != side))
+                {
+                    continue;
+                }
+
+                if (planActions is not null && planActions.Count < planActionCount)
+                {
+                    planActions.Add(action);
+                }
+
+                if (launchable is null)
+                {
+                    if (!overviews.TryGetValue(key, out OpeningTrainerOverview? overview))
+                    {
+                        TryGetOverview(line, playerKey, reviewItems, sessionResults, out overview);
+                        overviews[key] = overview;
+                    }
+
+                    if (overview is not null && BuildScheduledReviewSession(
+                        line, overview, playerKey, OpeningTrainingStrictness.BookFlexible, action, sessionResults) is not null)
+                    {
+                        launchable = OpeningTrainingRecommendationService.CreateDueActionRecommendation(line, action);
+                    }
+                    else
+                    {
+                        firstUnavailable ??= OpeningTrainingRecommendationService.CreateDueActionRecommendation(line, action);
+                    }
+                }
+
+                if (launchable is not null && (planActions is null || planActions.Count == planActionCount))
+                {
+                    return launchable;
+                }
             }
 
-            if (!overviews.TryGetValue(item.LineKey, out OpeningTrainerOverview? overview))
+            if (page.Count < pageSize)
             {
-                TryGetOverview(item, playerKey, reviewItems, sessionResults, out overview);
-                overviews[item.LineKey] = overview;
+                return launchable ?? firstUnavailable;
             }
-
-            return overview is not null && BuildScheduledReviewSession(
-                item, overview, playerKey, OpeningTrainingStrictness.BookFlexible, action, sessionResults) is not null;
         }
     }
 

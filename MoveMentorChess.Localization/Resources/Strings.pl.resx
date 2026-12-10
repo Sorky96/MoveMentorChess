@@ -382,7 +382,10 @@
   <data name="SavedAnalysesFilterPlaceholder" xml:space="preserve"><value>Filtruj po graczu, debiucie, wyniku lub etykietach...</value></data>
   <data name="SavedAnalysesLoadGame" xml:space="preserve"><value>Wczytaj partię</value></data>
   <data name="SavedAnalysesOpenAnalysis" xml:space="preserve"><value>Otwórz analizę</value></data>
-  <data name="SavedAnalysesDeleteSelected" xml:space="preserve"><value>Usuń zaznaczone</value></data>
+  <data name="SavedGamesDeleteGame" xml:space="preserve"><value>Usuń partię…</value></data>
+  <data name="SavedGamesDeleteGameTitle" xml:space="preserve"><value>Usuń partię</value></data>
+  <data name="SavedGamesDeleteGameWarning" xml:space="preserve"><value>Usunąć zapisaną partię {0} kontra {1} ({2}), wszystkie jej zapisane analizy i ręczne oceny ruchów? Tej operacji nie można cofnąć.</value></data>
+  <data name="SavedGamesDeleteFailed" xml:space="preserve"><value>Nie udało się usunąć zapisanej partii.</value></data>
   <data name="SavedAnalysesPlayers" xml:space="preserve"><value>Gracze</value></data>
   <data name="SavedAnalysesSideHeader" xml:space="preserve"><value>Strona</value></data>
   <data name="SavedAnalysesDateHeader" xml:space="preserve"><value>Data</value></data>

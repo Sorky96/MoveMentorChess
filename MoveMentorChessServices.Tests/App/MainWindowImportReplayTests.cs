@@ -206,6 +206,34 @@ public sealed class MainWindowImportReplayTests
     }
 
     [Fact]
+    public async Task ForgetDeletedGameAnalysis_ClearsOnlyMatchingAnalysisWithoutUnloadingReplay()
+    {
+        MainWindowViewModel viewModel = CreateViewModel(new RecordingMainWindowAnalysisDataService());
+        ImportedGame game = PgnGameParser.Parse(FourPlyPgn);
+        viewModel.LoadAnalysisResult(CreateAnalysisResultWithBlunder(game));
+
+        await viewModel.HandleSquareClickAsync("e2");
+        string boardFen = viewModel.BoardFen;
+        PieceMoveOptionViewModel evaluatedMove = Assert.Single(viewModel.PieceMoveOptions, option => option.Uci == "e2e4");
+        Assert.NotEmpty(evaluatedMove.EvalText);
+
+        viewModel.ForgetDeletedGameAnalysis("unrelated-game");
+        Assert.Same(evaluatedMove, Assert.Single(viewModel.PieceMoveOptions, option => option.Uci == "e2e4"));
+        Assert.Single(viewModel.AnalysisMistakes);
+
+        viewModel.ForgetDeletedGameAnalysis(GameFingerprint.Compute(game.PgnText));
+        Assert.Empty(viewModel.AnalysisMistakes);
+        Assert.DoesNotContain(viewModel.PieceMoveOptions, option => option.Uci == "e2e4");
+        Assert.Equal(boardFen, viewModel.BoardFen);
+        Assert.True(viewModel.HasImportedGame);
+        Assert.Equal(4, viewModel.ImportedMoves.Count);
+        Assert.All(viewModel.ImportedMoves, item => Assert.False(item.HasAnalysisLabel));
+
+        await viewModel.HandleSquareClickAsync("e2");
+        Assert.Empty(Assert.Single(viewModel.PieceMoveOptions, option => option.Uci == "e2e4").EvalText);
+    }
+
+    [Fact]
     public async Task ImportPgn_WhenReplayFailsReportsParseFailureAndDoesNotReplaceState()
     {
         RecordingMainWindowAnalysisDataService dataService = new();

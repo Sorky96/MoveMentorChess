@@ -385,7 +385,10 @@
   <data name="SavedAnalysesFilterPlaceholder" xml:space="preserve"><value>Filter by player, opening, result or labels...</value></data>
   <data name="SavedAnalysesLoadGame" xml:space="preserve"><value>Load Game</value></data>
   <data name="SavedAnalysesOpenAnalysis" xml:space="preserve"><value>Open Analysis</value></data>
-  <data name="SavedAnalysesDeleteSelected" xml:space="preserve"><value>Delete Selected</value></data>
+  <data name="SavedGamesDeleteGame" xml:space="preserve"><value>Delete Game…</value></data>
+  <data name="SavedGamesDeleteGameTitle" xml:space="preserve"><value>Delete Game</value></data>
+  <data name="SavedGamesDeleteGameWarning" xml:space="preserve"><value>Delete the saved game {0} vs {1} ({2}), all of its saved analyses, and all manual move feedback? This cannot be undone.</value></data>
+  <data name="SavedGamesDeleteFailed" xml:space="preserve"><value>The saved game could not be deleted.</value></data>
   <data name="SavedAnalysesPlayers" xml:space="preserve"><value>Players</value></data>
   <data name="SavedAnalysesSideHeader" xml:space="preserve"><value>Side</value></data>
   <data name="SavedAnalysesDateHeader" xml:space="preserve"><value>Date</value></data>

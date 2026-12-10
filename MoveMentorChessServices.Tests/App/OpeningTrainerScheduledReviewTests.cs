@@ -459,6 +459,62 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Today_LaunchesARareReviewBeyondTheCatalogAndDueQueueLimits(bool viaBriefing)
+    {
+        OpeningLineCatalogItem blackLine = Assert.Single(workspace.ListOpeningLines(null, RepertoireSide.Black));
+        OpeningTreeBuildResult tree = store.LoadOpeningTree();
+        Guid rootId = Assert.Single(tree.Nodes, node => node.PositionKey == line.RootPositionKey.Value).Id;
+        OpeningNodeTag tag = Assert.Single(tree.Tags, item => item.NodeId == rootId);
+        OpeningNodeTag[] popularTags = Enumerable.Range(0, 130)
+            .Select(index => new OpeningNodeTag
+            {
+                Id = Guid.NewGuid(),
+                NodeId = tag.NodeId,
+                Eco = tag.Eco,
+                OpeningName = tag.OpeningName,
+                VariationName = FormattableString.Invariant($"000 Variation {index:000}"),
+                SourceKind = tag.SourceKind
+            }).ToArray();
+        store.ReplaceOpeningTree(tree with { Tags = [.. tree.Tags, .. popularTags] });
+
+        OpeningTrainingScheduledAction[] crowdedQueue = Enumerable.Range(0, 52)
+            .Select(index => Schedule(FormattableString.Invariant($"earlier-{index:000}"), target, priority: 10) with
+            {
+                LineKey = index % 2 == 0 ? blackLine.LineKey : new OpeningLineKey("missing|opening|line|White|missing")
+            }).ToArray();
+        OpeningTrainingScheduledAction wanted = Schedule("rare-review", target, priority: 1);
+        store.SaveOpeningTrainingScheduledActions(Player, [.. crowdedQueue, wanted]);
+
+        Assert.DoesNotContain(workspace.ListOpeningLines(null, RepertoireSide.White, 120), item => item.LineKey == line.LineKey);
+        Assert.DoesNotContain(store.ListDueOpeningTrainingScheduledActions(Player, Now), action => action.Id == wanted.Id);
+        ObservedTrainingHistory history = new(store);
+        OpeningTrainerWorkspaceService observedWorkspace = new(store, store, store, store, history, null, new FixedClock());
+        OpeningTrainerSelectionViewModel selection = new(observedWorkspace) { AdvancedPlayerKey = Player, SelectedSide = RepertoireSide.White };
+        selection.RefreshTodayRecommendation();
+
+        Assert.Equal(wanted.Id, selection.TodayRecommendation?.ScheduledAction?.Id);
+        Assert.Equal(line.Eco, selection.TodayPlanItems[^1].Eco);
+        Assert.Equal(1, history.ReviewListReads);
+        Assert.Equal(1, history.SessionListReads);
+        Assert.Collection(history.DuePageOffsets, first => Assert.Equal(0, first), second => Assert.Equal(50, second));
+
+        OpeningTrainerWindowViewModel trainer = CreateTrainer();
+        Assert.Equal(wanted.Id, trainer.TodayRecommendation?.ScheduledAction?.Id);
+        StartToday(trainer, viaBriefing);
+        Assert.True(trainer.IsStudyPageVisible);
+        Assert.Equal(target, OpeningPositionKeyBuilder.BuildKey(trainer.PreviewFen));
+
+        trainer.MoveInput = "c2c3";
+        trainer.EvaluateMoveCommand.Execute(null);
+
+        Assert.Contains(wanted.Id, Assert.Single(store.ListOpeningTrainingSessionResults(Player)).CompletedNextActionIds!);
+        Assert.Equal(crowdedQueue.Select(action => action.Id),
+            store.ListDueOpeningTrainingScheduledActions(Player, Now, limit: 100).Select(action => action.Id));
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -555,6 +611,7 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         public int ReviewListReads { get; private set; }
         public int SessionListReads { get; private set; }
         public int SessionPointReads { get; private set; }
+        public List<int> DuePageOffsets { get; } = [];
 
         public void SaveOpeningTrainingSessionResult(OpeningTrainingSessionResult result)
             => store.SaveOpeningTrainingSessionResult(result);
@@ -581,6 +638,13 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
 
         public IReadOnlyList<OpeningTrainingScheduledAction> ListDueOpeningTrainingScheduledActions(string? playerKey, DateTime nowUtc, int limit = 50)
             => store.ListDueOpeningTrainingScheduledActions(playerKey, nowUtc, limit);
+
+        public IReadOnlyList<OpeningTrainingScheduledAction> ListDueOpeningTrainingScheduledActionsPage(
+            string? playerKey, DateTime nowUtc, int limit, int offset)
+        {
+            DuePageOffsets.Add(offset);
+            return store.ListDueOpeningTrainingScheduledActionsPage(playerKey, nowUtc, limit, offset);
+        }
 
         public void MarkOpeningTrainingScheduledActionCompleted(string playerKey, string actionId, DateTime completedUtc)
         {

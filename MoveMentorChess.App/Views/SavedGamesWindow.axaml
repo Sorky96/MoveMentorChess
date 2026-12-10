@@ -13,20 +13,25 @@
         Background="{DynamicResource ChromeBrush}">
   <Grid RowDefinitions="Auto,*" Margin="18">
     <Border Padding="16" CornerRadius="18" Background="{DynamicResource PanelBrush}">
-      <StackPanel Orientation="Horizontal" Spacing="12">
-        <TextBlock VerticalAlignment="Center" FontSize="24" FontWeight="Bold" Text="{loc:Localize SavedGamesTitle}" />
-        <TextBox x:Name="FilterTextBox"
-                 Width="320"
-                 VerticalAlignment="Center"
-                 Background="{DynamicResource ChromeBrush}"
-                 Foreground="#EAF2F7"
-                 BorderBrush="{DynamicResource PanelAccentBrush}"
-                 PlaceholderText="{loc:Localize SavedGamesFilterPlaceholder}"
-                 TextChanged="FilterTextBox_OnTextChanged" />
-        <Button Content="{loc:Localize SavedGamesLoadSelected}" Click="LoadSelectedButton_Click" />
-        <Button Content="{loc:Localize SavedAnalysesDeleteSelected}" Click="DeleteSelectedButton_Click" />
-        <Button Content="{loc:Localize SettingsClose}" Click="CancelButton_Click" />
-      </StackPanel>
+      <Grid RowDefinitions="Auto,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock VerticalAlignment="Center" FontSize="24" FontWeight="Bold" Text="{loc:Localize SavedGamesTitle}" />
+          <TextBox x:Name="FilterTextBox"
+                   Width="320"
+                   VerticalAlignment="Center"
+                   Background="{DynamicResource ChromeBrush}"
+                   Foreground="#EAF2F7"
+                   BorderBrush="{DynamicResource PanelAccentBrush}"
+                   PlaceholderText="{loc:Localize SavedGamesFilterPlaceholder}"
+                   TextChanged="FilterTextBox_OnTextChanged" />
+          <Button Content="{loc:Localize SavedGamesLoadSelected}" Click="LoadSelectedButton_Click" />
+          <Button x:Name="DeleteGameButton" IsEnabled="False"
+                  Content="{loc:Localize SavedGamesDeleteGame}" Click="DeleteSelectedButton_Click" />
+          <Button Content="{loc:Localize SettingsClose}" Click="CancelButton_Click" />
+        </StackPanel>
+        <TextBlock Grid.Row="1" x:Name="DeleteErrorText" IsVisible="False"
+                   Margin="0,8,0,0" TextWrapping="Wrap" Text="{loc:Localize SavedGamesDeleteFailed}" />
+      </Grid>
     </Border>
 
     <Grid Grid.Row="1" Margin="0,14,0,0" RowDefinitions="Auto,Auto,*">

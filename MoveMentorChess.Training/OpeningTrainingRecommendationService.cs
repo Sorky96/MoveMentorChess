@@ -195,6 +195,12 @@ public sealed class OpeningTrainingRecommendationService
             ? matchingReviews.FindIndex(review => canStartReview(review.Line, review.Action))
             : 0;
         (OpeningTrainingScheduledAction dueAction, OpeningLineCatalogItem line) = matchingReviews[Math.Max(index, 0)];
+        return CreateDueActionRecommendation(line, dueAction);
+    }
+
+    internal static TrainingRecommendationCard CreateDueActionRecommendation(
+        OpeningLineCatalogItem line, OpeningTrainingScheduledAction dueAction)
+    {
         return new TrainingRecommendationCard(
             line,
             Math.Clamp(4 + line.BookBranchCount / 2, 5, 15),
@@ -216,7 +222,7 @@ public sealed class OpeningTrainingRecommendationService
         };
     }
 
-    private static bool IsScheduledReminder(OpeningTrainingScheduledAction action)
+    internal static bool IsScheduledReminder(OpeningTrainingScheduledAction action)
         => action.DueUtc > action.CreatedUtc;
 
     private static Dictionary<OpeningLineKey, HashSet<string>> BuildReviewedBranchesByLine(IReadOnlyList<OpeningReviewItem> reviewItems)

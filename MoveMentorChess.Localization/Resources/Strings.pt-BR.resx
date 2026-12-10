@@ -267,7 +267,10 @@
   <data name="SavedAnalysesFilterPlaceholder" xml:space="preserve"><value>Filtrar por jogador, abertura, resultado ou rótulos...</value></data>
   <data name="SavedAnalysesLoadGame" xml:space="preserve"><value>Carregar partida</value></data>
   <data name="SavedAnalysesOpenAnalysis" xml:space="preserve"><value>Abrir análise</value></data>
-  <data name="SavedAnalysesDeleteSelected" xml:space="preserve"><value>Excluir selecionadas</value></data>
+  <data name="SavedGamesDeleteGame" xml:space="preserve"><value>Excluir partida…</value></data>
+  <data name="SavedGamesDeleteGameTitle" xml:space="preserve"><value>Excluir partida</value></data>
+  <data name="SavedGamesDeleteGameWarning" xml:space="preserve"><value>Excluir a partida salva {0} contra {1} ({2}), todas as análises associadas e todas as avaliações manuais de jogadas? Esta ação não pode ser desfeita.</value></data>
+  <data name="SavedGamesDeleteFailed" xml:space="preserve"><value>Não foi possível excluir a partida salva.</value></data>
   <data name="SavedAnalysesPlayers" xml:space="preserve"><value>Jogadores</value></data>
   <data name="SavedAnalysesSideHeader" xml:space="preserve"><value>Lado</value></data>
   <data name="SavedAnalysesDateHeader" xml:space="preserve"><value>Data</value></data>

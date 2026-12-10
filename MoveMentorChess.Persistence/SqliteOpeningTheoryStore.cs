@@ -102,21 +102,7 @@ internal static class SqliteOpeningTheoryStore
         List<OpeningLineCatalogItem> items = [];
 
         using SqliteStatement statement = database.Prepare($"""
-            SELECT
-                coalesce(tags.eco, ''),
-                coalesce(tags.opening_name, ''),
-                coalesce(tags.variation_name, ''),
-                nodes.position_key,
-                nodes.fen,
-                nodes.side_to_move,
-                nodes.distinct_game_count,
-                (
-                    SELECT COUNT(*)
-                    FROM opening_move_edges edges
-                    WHERE edges.from_node_id = nodes.id
-                ) AS branch_count
-            FROM opening_position_nodes nodes
-            INNER JOIN opening_node_tags tags ON tags.node_id = nodes.id
+            {OpeningLineSelect}
             WHERE nodes.ply <= 12
             ORDER BY nodes.distinct_game_count DESC, tags.eco ASC, tags.opening_name ASC, tags.variation_name ASC
             LIMIT {safeLimit * 4};
@@ -125,41 +111,23 @@ internal static class SqliteOpeningTheoryStore
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         while (statement.Step() == SqliteRow)
         {
-            string eco = statement.GetText(0) ?? string.Empty;
-            string openingName = statement.GetText(1) ?? string.Empty;
-            string variationName = statement.GetText(2) ?? string.Empty;
-            OpeningPositionKey rootPositionKey = new(statement.GetText(3) ?? string.Empty);
-            string fen = statement.GetText(4) ?? string.Empty;
-            RepertoireSide side = ParseRepertoireSide(statement.GetText(5));
-            int gameCount = statement.GetInt(6);
-            int branchCount = statement.GetInt(7);
-
+            OpeningLineCatalogItem item = ReadOpeningLine(statement);
             if (repertoireSide.HasValue
                 && repertoireSide.Value != RepertoireSide.Both
-                && side != repertoireSide.Value)
+                && item.RepertoireSide != repertoireSide.Value)
             {
                 continue;
             }
 
-            string displayName = OpeningLineCatalogBuilder.BuildDisplayName(eco, openingName, variationName);
             if (!string.IsNullOrWhiteSpace(filterText)
-                && displayName.Contains(filterText, StringComparison.OrdinalIgnoreCase) == false
-                && eco.Contains(filterText, StringComparison.OrdinalIgnoreCase) == false)
+                && !item.DisplayName.Contains(filterText, StringComparison.OrdinalIgnoreCase)
+                && !item.Eco.Contains(filterText, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            OpeningLineCatalogItem item = OpeningLineCatalogBuilder.CreateItem(
-                eco,
-                openingName,
-                variationName,
-                side,
-                rootPositionKey,
-                fen,
-                gameCount,
-                branchCount);
-
-            string dedupeKey = OpeningLineCatalogBuilder.BuildLineGroupKey(eco, openingName, variationName, side);
+            string dedupeKey = OpeningLineCatalogBuilder.BuildLineGroupKey(
+                item.Eco, item.OpeningName, item.VariationName, item.RepertoireSide);
             if (!seen.Add(dedupeKey))
             {
                 continue;
@@ -175,6 +143,66 @@ internal static class SqliteOpeningTheoryStore
 
         return items;
     }
+
+    public static OpeningLineCatalogItem? FindOpeningLine(SqliteDatabase database, OpeningLineKey key)
+    {
+        if (key.IsEmpty)
+        {
+            return null;
+        }
+
+        // The last component is a normalized FEN and contains no pipe characters.
+        int separator = key.Value.LastIndexOf('|');
+        if (separator < 0 || separator == key.Value.Length - 1)
+        {
+            return null;
+        }
+
+        using SqliteStatement statement = database.Prepare($"""
+            {OpeningLineSelect}
+            WHERE nodes.ply <= 12 AND nodes.position_key = ?1;
+            """);
+        statement.BindText(1, key.Value[(separator + 1)..]);
+        while (statement.Step() == SqliteRow)
+        {
+            OpeningLineCatalogItem item = ReadOpeningLine(statement);
+            if (item.LineKey == key)
+            {
+                return item;
+            }
+        }
+
+        return null;
+    }
+
+    private static OpeningLineCatalogItem ReadOpeningLine(SqliteStatement statement)
+        => OpeningLineCatalogBuilder.CreateItem(
+            statement.GetText(0) ?? string.Empty,
+            statement.GetText(1) ?? string.Empty,
+            statement.GetText(2) ?? string.Empty,
+            ParseRepertoireSide(statement.GetText(5)),
+            new OpeningPositionKey(statement.GetText(3) ?? string.Empty),
+            statement.GetText(4) ?? string.Empty,
+            statement.GetInt(6),
+            statement.GetInt(7));
+
+    private const string OpeningLineSelect = """
+        SELECT
+            coalesce(tags.eco, ''),
+            coalesce(tags.opening_name, ''),
+            coalesce(tags.variation_name, ''),
+            nodes.position_key,
+            nodes.fen,
+            nodes.side_to_move,
+            nodes.distinct_game_count,
+            (
+                SELECT COUNT(*)
+                FROM opening_move_edges edges
+                WHERE edges.from_node_id = nodes.id
+            ) AS branch_count
+        FROM opening_position_nodes nodes
+        INNER JOIN opening_node_tags tags ON tags.node_id = nodes.id
+        """;
 
     public static IReadOnlyList<string> GetOpeningValidationMoves(SqliteDatabase database, OpeningPositionKey rootPositionKey)
     {

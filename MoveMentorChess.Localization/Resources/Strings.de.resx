@@ -382,7 +382,10 @@
   <data name="SavedAnalysesFilterPlaceholder" xml:space="preserve"><value>Nach Spieler, Eröffnung, Ergebnis oder Labels filtern...</value></data>
   <data name="SavedAnalysesLoadGame" xml:space="preserve"><value>Partie laden</value></data>
   <data name="SavedAnalysesOpenAnalysis" xml:space="preserve"><value>Analyse öffnen</value></data>
-  <data name="SavedAnalysesDeleteSelected" xml:space="preserve"><value>Auswahl löschen</value></data>
+  <data name="SavedGamesDeleteGame" xml:space="preserve"><value>Partie löschen…</value></data>
+  <data name="SavedGamesDeleteGameTitle" xml:space="preserve"><value>Partie löschen</value></data>
+  <data name="SavedGamesDeleteGameWarning" xml:space="preserve"><value>Die gespeicherte Partie {0} gegen {1} ({2}), alle zugehörigen Analysen und alle manuellen Zugbewertungen löschen? Das kann nicht rückgängig gemacht werden.</value></data>
+  <data name="SavedGamesDeleteFailed" xml:space="preserve"><value>Die gespeicherte Partie konnte nicht gelöscht werden.</value></data>
   <data name="SavedAnalysesPlayers" xml:space="preserve"><value>Spieler</value></data>
   <data name="SavedAnalysesSideHeader" xml:space="preserve"><value>Seite</value></data>
   <data name="SavedAnalysesDateHeader" xml:space="preserve"><value>Datum</value></data>
