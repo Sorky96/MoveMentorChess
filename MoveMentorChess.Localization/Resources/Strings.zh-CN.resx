@@ -597,4 +597,6 @@
   <data name="ChessComImportTimeout" xml:space="preserve"><value>下载超时，请重试。</value></data>
   <data name="ChessComImportRateLimited" xml:space="preserve"><value>Chess.com 正在限制请求。请稍后重试。</value></data>
   <data name="ChessComImportFailed" xml:space="preserve"><value>无法从 Chess.com 下载对局。请检查网络连接，然后重试。</value></data>
+  <data name="MainWindowTitle" xml:space="preserve"><value>MoveMentor Chess</value></data>
+  <data name="MainStopImport" xml:space="preserve"><value>停止导入</value></data>
 </root>

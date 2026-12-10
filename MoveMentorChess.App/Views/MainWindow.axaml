@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:loc="using:MoveMentorChess.App.Localization"
         xmlns:vm="using:MoveMentorChess.App.ViewModels"
         xmlns:controls="using:MoveMentorChess.App.Controls"
         x:Class="MoveMentorChess.App.Views.MainWindow"
@@ -15,7 +16,7 @@
         WindowState="FullScreen"
         WindowDecorations="None"
         Background="{DynamicResource ChromeBrush}"
-        Title="MoveMentor Chess">
+        Title="{loc:Localize MainWindowTitle}">
   <Grid Margin="10" ColumnDefinitions="*,14,720" RowDefinitions="*,Auto">
     <Border Background="{DynamicResource PanelBrush}" CornerRadius="18" Padding="10">
       <Grid RowDefinitions="*,Auto,Auto">
@@ -44,8 +45,8 @@
         </StackPanel>
 
         <StackPanel Grid.Row="2" Margin="10,12,10,10" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-          <Button x:Name="RotateBoardButton" Width="140" Command="{Binding RotateBoardCommand}" Content="ROTATE BOARD" />
-          <Button x:Name="UndoButton" Width="100" Command="{Binding UndoCommand}" Content="UNDO" />
+          <Button x:Name="RotateBoardButton" Width="140" Command="{Binding RotateBoardCommand}" Content="{loc:Localize MainRotateBoard}" />
+          <Button x:Name="UndoButton" Width="100" Command="{Binding UndoCommand}" Content="{loc:Localize MainUndo}" />
         </StackPanel>
       </Grid>
     </Border>
@@ -79,20 +80,20 @@
                       HorizontalAlignment="Stretch"
                       HorizontalContentAlignment="Center"
                       Click="SettingsButton_Click"
-                      Content="Configure engine"
+                      Content="{loc:Localize MainConfigureEngine}"
                       IsVisible="{Binding IsEngineUnavailable}" />
               <Button x:Name="HeroPastePgnButton"
                       MinHeight="36"
                       HorizontalAlignment="Stretch"
                       HorizontalContentAlignment="Center"
                       Click="PgnImportButton_Click"
-                      Content="Paste PGN" />
+                      Content="{loc:Localize MainPastePgn}" />
               <Button x:Name="HeroAnalyzeGameButton"
                       MinHeight="36"
                       HorizontalAlignment="Stretch"
                       HorizontalContentAlignment="Center"
                       Click="AnalyzeImportedButton_Click"
-                      Content="Analyze game"
+                      Content="{loc:Localize MainAnalyzeGame}"
                       IsEnabled="{Binding CanOpenImportedAnalysis}"
                       IsVisible="{Binding HasImportedGame}" />
             </StackPanel>
@@ -101,13 +102,13 @@
 
         <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
           <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,12,*,12,*">
-            <Button x:Name="PastePgnButton" Height="36" HorizontalAlignment="Stretch" Click="PgnImportButton_Click" Content="PASTE PGN" />
-            <Button x:Name="LoadPgnFileButton" Grid.Column="2" Height="36" HorizontalAlignment="Stretch" Click="LoadPgnFileButton_Click" Content="LOAD PGN FILE" />
+            <Button x:Name="PastePgnButton" Height="36" HorizontalAlignment="Stretch" Click="PgnImportButton_Click" Content="{loc:Localize MainPastePgn}" />
+            <Button x:Name="LoadPgnFileButton" Grid.Column="2" Height="36" HorizontalAlignment="Stretch" Click="LoadPgnFileButton_Click" Content="{loc:Localize MainLoadPgnFile}" />
             <Button x:Name="ChessComImportButton" Grid.Column="4" Height="36" HorizontalAlignment="Stretch" Click="ChessComImportButton_Click" />
           </Grid>
 
-          <Button x:Name="ApplyNextButton" Grid.Row="1" Grid.Column="0" Height="36" Margin="0,8,6,0" HorizontalAlignment="Stretch" Command="{Binding ApplyNextImportedMoveCommand}" Content="APPLY NEXT" />
-          <Button x:Name="ApplySelectedButton" Grid.Row="1" Grid.Column="1" Height="36" Margin="6,8,0,0" HorizontalAlignment="Stretch" Command="{Binding ApplySelectedImportedMoveCommand}" Content="APPLY SELECTED" />
+          <Button x:Name="ApplyNextButton" Grid.Row="1" Grid.Column="0" Height="36" Margin="0,8,6,0" HorizontalAlignment="Stretch" Command="{Binding ApplyNextImportedMoveCommand}" Content="{loc:Localize MainApplyNext}" />
+          <Button x:Name="ApplySelectedButton" Grid.Row="1" Grid.Column="1" Height="36" Margin="6,8,0,0" HorizontalAlignment="Stretch" Command="{Binding ApplySelectedImportedMoveCommand}" Content="{loc:Localize MainApplySelected}" />
 
           <Button x:Name="AnalyzeImportedButton"
                   Grid.Row="2"
@@ -116,9 +117,9 @@
                   Margin="0,8,6,0"
                   HorizontalAlignment="Stretch"
                   Click="AnalyzeImportedButton_Click"
-                  Content="ANALYZE IMPORTED"
+                  Content="{loc:Localize MainAnalyzeImported}"
                   IsEnabled="{Binding CanOpenImportedAnalysis}" />
-          <Button x:Name="PlayerCoachButton" Grid.Row="2" Grid.Column="1" Height="36" Margin="6,8,0,0" HorizontalAlignment="Stretch" Click="ProfilesButton_Click" Content="PLAYER COACH" />
+          <Button x:Name="PlayerCoachButton" Grid.Row="2" Grid.Column="1" Height="36" Margin="6,8,0,0" HorizontalAlignment="Stretch" Click="ProfilesButton_Click" Content="{loc:Localize MainPlayerCoach}" />
 
           <Button x:Name="SavedAnalysesButton"
                   Grid.Row="3"
@@ -127,7 +128,7 @@
                   Margin="0,8,6,0"
                   HorizontalAlignment="Stretch"
                   Click="SavedAnalysesButton_Click"
-                  Content="SAVED ANALYSES" />
+                  Content="{loc:Localize MainSavedAnalyses}" />
           <Button x:Name="LoadSavedButton"
                   Grid.Row="3"
                   Grid.Column="1"
@@ -135,7 +136,7 @@
                   Margin="6,8,0,0"
                   HorizontalAlignment="Stretch"
                   Click="LoadSavedButton_Click"
-                  Content="LOAD SAVED" />
+                  Content="{loc:Localize MainLoadSaved}" />
 
           <Button x:Name="OpeningTrainerButton"
                   Grid.Row="4"
@@ -144,7 +145,7 @@
                   Margin="0,8,6,0"
                   HorizontalAlignment="Stretch"
                   Click="OpeningTrainerButton_Click"
-                  Content="OPENING TRAINER" />
+                  Content="{loc:Localize MainOpeningTrainer}" />
 
           <Button x:Name="SettingsButton"
                   Grid.Row="4"
@@ -153,7 +154,7 @@
                   Margin="6,8,0,0"
                   HorizontalAlignment="Stretch"
                   Click="SettingsButton_Click"
-                  Content="SETTINGS" />
+                  Content="{loc:Localize MainSettings}" />
 
           <Button x:Name="OpeningCoverageButton"
                   Grid.Row="5"
@@ -163,7 +164,7 @@
                   Margin="0,8,0,0"
                   HorizontalAlignment="Stretch"
                   Click="OpeningCoverageButton_Click"
-                  Content="OPENING COVERAGE" />
+                  Content="{loc:Localize MainOpeningCoverage}" />
 
           <Button x:Name="CloseAppButton"
                   Grid.Row="6"
@@ -173,7 +174,7 @@
                   Margin="0,8,0,0"
                   HorizontalAlignment="Stretch"
                   Click="CloseButton_Click"
-                  Content="CLOSE APP" />
+                  Content="{loc:Localize MainCloseApp}" />
         </Grid>
 
         <Grid Grid.Row="4" Grid.ColumnSpan="2" ColumnDefinitions="*,*">
@@ -346,7 +347,8 @@
                    VerticalAlignment="Center"
                    TextWrapping="Wrap"
                    Text="{Binding StatusMessage}" />
-        <Button Width="28"
+        <Button x:Name="StopImportButton"
+                Width="28"
                 Height="28"
                 Padding="0"
                 Background="#3A171A"
@@ -355,7 +357,7 @@
                 CornerRadius="14"
                 Command="{Binding StopImportCommand}"
                 IsVisible="{Binding IsImportCancellationAvailable}"
-                ToolTip.Tip="Stop import">
+                ToolTip.Tip="{loc:Localize MainStopImport}">
           <Border Width="10"
                   Height="10"
                   CornerRadius="2"

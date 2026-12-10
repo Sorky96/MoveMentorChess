@@ -600,4 +600,6 @@
   <data name="ChessComImportTimeout" xml:space="preserve"><value>The download timed out. Try again.</value></data>
   <data name="ChessComImportRateLimited" xml:space="preserve"><value>Chess.com is limiting requests. Wait a moment and try again.</value></data>
   <data name="ChessComImportFailed" xml:space="preserve"><value>Could not download games from Chess.com. Check your connection and try again.</value></data>
+  <data name="MainWindowTitle" xml:space="preserve"><value>MoveMentor Chess</value></data>
+  <data name="MainStopImport" xml:space="preserve"><value>Stop import</value></data>
 </root>

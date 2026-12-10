@@ -347,6 +347,7 @@ public partial class MainWindow : Window
         SettingsButton.Content = Localizer.Text(LocalizedStrings.MainSettings);
         OpeningCoverageButton.Content = Localizer.Text(LocalizedStrings.MainOpeningCoverage);
         CloseAppButton.Content = Localizer.Text(LocalizedStrings.MainCloseApp);
+        ToolTip.SetTip(StopImportButton, Localizer.Text(LocalizedStrings.MainStopImport));
     }
 
     private async Task<LegalMoveInfo?> ShowPromotionDialogAsync(IReadOnlyList<LegalMoveInfo> moves)

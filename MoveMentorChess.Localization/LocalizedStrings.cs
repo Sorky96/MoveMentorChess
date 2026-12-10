@@ -45,6 +45,8 @@ public static class LocalizedStrings
     public const string NarrationWittyAlien = nameof(NarrationWittyAlien);
 
     public const string MainRotateBoard = nameof(MainRotateBoard);
+    public const string MainWindowTitle = nameof(MainWindowTitle);
+    public const string MainStopImport = nameof(MainStopImport);
     public const string MainUndo = nameof(MainUndo);
     public const string MainConfigureEngine = nameof(MainConfigureEngine);
     public const string MainPastePgn = nameof(MainPastePgn);

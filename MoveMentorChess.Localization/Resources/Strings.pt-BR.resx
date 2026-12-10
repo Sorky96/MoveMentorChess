@@ -597,4 +597,6 @@
   <data name="ChessComImportTimeout" xml:space="preserve"><value>O tempo limite do download foi atingido. Tente novamente.</value></data>
   <data name="ChessComImportRateLimited" xml:space="preserve"><value>O Chess.com está limitando solicitações. Aguarde um momento e tente novamente.</value></data>
   <data name="ChessComImportFailed" xml:space="preserve"><value>Não foi possível baixar as partidas do Chess.com. Verifique a conexão e tente novamente.</value></data>
+  <data name="MainWindowTitle" xml:space="preserve"><value>MoveMentor Chess</value></data>
+  <data name="MainStopImport" xml:space="preserve"><value>Interromper importação</value></data>
 </root>

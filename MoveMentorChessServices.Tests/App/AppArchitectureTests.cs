@@ -671,30 +671,6 @@ public sealed partial class AppArchitectureTests
 
         AddVisibleXamlTextEntries(
             entries,
-            Path.Join("MoveMentorChess.App", "Views", "MainWindow.axaml"),
-            "Sprint 7 - Localization Completion: MainWindow startup literals are overwritten by ApplyLocalizedText after construction; move this window fully to XAML localization in a later sprint.",
-            (18, "Title", "MoveMentor Chess"),
-            (47, "Content", "ROTATE BOARD"),
-            (48, "Content", "UNDO"),
-            (82, "Content", "Configure engine"),
-            (89, "Content", "Paste PGN"),
-            (95, "Content", "Analyze game"),
-            (103, "Content", "PASTE PGN"),
-            (104, "Content", "LOAD PGN FILE"),
-            (106, "Content", "APPLY NEXT"),
-            (107, "Content", "APPLY SELECTED"),
-            (116, "Content", "ANALYZE IMPORTED"),
-            (118, "Content", "PLAYER COACH"),
-            (127, "Content", "SAVED ANALYSES"),
-            (135, "Content", "LOAD SAVED"),
-            (144, "Content", "OPENING TRAINER"),
-            (153, "Content", "SETTINGS"),
-            (163, "Content", "OPENING COVERAGE"),
-            (173, "Content", "CLOSE APP"),
-            (355, "ToolTip.Tip", "Stop import"));
-
-        AddVisibleXamlTextEntries(
-            entries,
             Path.Join("MoveMentorChess.App", "Views", "SettingsWindow.axaml"),
             "Sprint 7 - Localization Completion: SettingsWindow startup literals are overwritten by ApplyLocalizedText after construction; move this window fully to XAML localization in a later sprint.",
             (10, "Title", "Settings"),
