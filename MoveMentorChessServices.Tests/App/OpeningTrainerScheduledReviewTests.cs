@@ -489,7 +489,16 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
 
         Assert.DoesNotContain(workspace.ListOpeningLines(null, RepertoireSide.White, 120), item => item.LineKey == line.LineKey);
         Assert.DoesNotContain(store.ListDueOpeningTrainingScheduledActions(Player, Now), action => action.Id == wanted.Id);
-        Assert.Equal(line.Eco, workspace.GetPlayerOpeningPlan(Player, RepertoireSide.White).Today[^1].Eco);
+        ObservedTrainingHistory history = new(store);
+        OpeningTrainerWorkspaceService observedWorkspace = new(store, store, store, store, history, null, new FixedClock());
+        OpeningTrainerSelectionViewModel selection = new(observedWorkspace) { AdvancedPlayerKey = Player, SelectedSide = RepertoireSide.White };
+        selection.RefreshTodayRecommendation();
+
+        Assert.Equal(wanted.Id, selection.TodayRecommendation?.ScheduledAction?.Id);
+        Assert.Equal(line.Eco, selection.TodayPlanItems[^1].Eco);
+        Assert.Equal(1, history.ReviewListReads);
+        Assert.Equal(1, history.SessionListReads);
+        Assert.Collection(history.DuePageOffsets, first => Assert.Equal(0, first), second => Assert.Equal(50, second));
 
         OpeningTrainerWindowViewModel trainer = CreateTrainer();
         Assert.Equal(wanted.Id, trainer.TodayRecommendation?.ScheduledAction?.Id);
@@ -602,6 +611,7 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
         public int ReviewListReads { get; private set; }
         public int SessionListReads { get; private set; }
         public int SessionPointReads { get; private set; }
+        public List<int> DuePageOffsets { get; } = [];
 
         public void SaveOpeningTrainingSessionResult(OpeningTrainingSessionResult result)
             => store.SaveOpeningTrainingSessionResult(result);
@@ -631,7 +641,10 @@ public sealed class OpeningTrainerScheduledReviewTests : IDisposable
 
         public IReadOnlyList<OpeningTrainingScheduledAction> ListDueOpeningTrainingScheduledActionsPage(
             string? playerKey, DateTime nowUtc, int limit, int offset)
-            => store.ListDueOpeningTrainingScheduledActionsPage(playerKey, nowUtc, limit, offset);
+        {
+            DuePageOffsets.Add(offset);
+            return store.ListDueOpeningTrainingScheduledActionsPage(playerKey, nowUtc, limit, offset);
+        }
 
         public void MarkOpeningTrainingScheduledActionCompleted(string playerKey, string actionId, DateTime completedUtc)
         {

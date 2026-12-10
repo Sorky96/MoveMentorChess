@@ -241,8 +241,7 @@ public sealed class OpeningTrainerSelectionViewModel : ViewModelBase
 
     public void RefreshTodayRecommendation()
     {
-        TodayRecommendation = workspaceService.GetRecommendationForToday(PlayerKey, SelectedSide, 120);
-        PlayerOpeningPlan = workspaceService.GetPlayerOpeningPlan(PlayerKey, SelectedSide, 120);
+        (TodayRecommendation, PlayerOpeningPlan) = workspaceService.GetTodayRecommendationAndPlan(PlayerKey, SelectedSide);
         ReplaceItems(TodayPlanItems, PlayerOpeningPlan.Today);
         ReplaceItems(WeeklyPlanItems, PlayerOpeningPlan.ThisWeek);
         ReplaceItems(LongTermGapItems, PlayerOpeningPlan.LongTermGaps);

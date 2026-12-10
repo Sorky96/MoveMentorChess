@@ -128,6 +128,10 @@ public sealed class OpeningTrainerWorkspaceService
         => BuildToday(playerKey, side, limit, planActions: null, out _, out _, out _);
 
     public PlayerOpeningPlan GetPlayerOpeningPlan(string? playerKey, RepertoireSide side, int limit = 120)
+        => GetTodayRecommendationAndPlan(playerKey, side, limit).Plan;
+
+    public (TrainingRecommendationCard? Recommendation, PlayerOpeningPlan Plan) GetTodayRecommendationAndPlan(
+        string? playerKey, RepertoireSide side, int limit = 120)
     {
         List<OpeningTrainingScheduledAction> dueActions = [];
         TrainingRecommendationCard? recommendation = BuildToday(playerKey, side, limit, dueActions,
@@ -135,7 +139,9 @@ public sealed class OpeningTrainerWorkspaceService
             out IReadOnlyList<OpeningReviewItem> reviewItems,
             out IReadOnlyList<OpeningTrainingSessionResult> sessionResults);
 
-        return playerOpeningPlanService.BuildPlan(playerKey, recommendation, availableLines, reviewItems, sessionResults, dueActions);
+        PlayerOpeningPlan plan = playerOpeningPlanService.BuildPlan(
+            playerKey, recommendation, availableLines, reviewItems, sessionResults, dueActions);
+        return (recommendation, plan);
     }
 
     private TrainingRecommendationCard? BuildToday(
