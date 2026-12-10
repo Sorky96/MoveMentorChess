@@ -1,0 +1,35 @@
+{
+  "source": "https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst",
+  "license": "CC0-1.0",
+  "archiveSha256": "aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635",
+  "decompressedPgnSha256": "8963b6a1620a0e9c77e5515a0744ec133e86869487188af047bb0a74400dee37",
+  "generatorCommit": "6accb08c1ad3ff74765f8fd01655c7846c12b6c6",
+  "generatorProfile": [
+    "--feed-profile",
+    "production",
+    "--max-full-moves",
+    "10",
+    "--min-distinct-games",
+    "30",
+    "--max-moves-per-position",
+    "5",
+    "--min-move-share",
+    "0.05",
+    "--always-keep-main-move",
+    "true",
+    "--supported-lines",
+    "MoveMentorChess.OpeningSeedTool/lichess-pilot-supported-lines.json"
+  ],
+  "supportedLinesSha256": "9e272448f7c384cb3300293e8ec2f5b96c30c072c25afe00d385906cfb32ecdb",
+  "seedVersion": "lichess-standard-2013-01-supported-lines-pilot",
+  "seedSha256": "6a6214d525f76c3a488933df5fd765939fc0e182ef4197be03222d8ded96bd60",
+  "generatorCounts": {
+    "Games processed": 120291,
+    "Skipped games": 1041,
+    "Raw positions": 1316802,
+    "Raw edges": 1358805,
+    "Seed positions": 2974,
+    "Seed edges": 3245,
+    "Seed tags": 2974
+  }
+}

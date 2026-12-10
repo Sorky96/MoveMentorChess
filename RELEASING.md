@@ -22,7 +22,7 @@ Windows x64 is the supported release target for this workflow. Use a self-contai
 - Check an upgrade from the previous public version using a backup of its `%LOCALAPPDATA%\MoveMentorChessServices` directory. Confirm imported games, settings, and training history survive and document any intended analysis cache reset.
 - Verify that the release notes list supported Windows versions, explain Stockfish setup, and link to issue reporting.
 - Inspect the ZIP for `LICENSE.txt`, `THIRD-PARTY-NOTICES.md`, and `LICENSES/`. Compare the included notices with the resolved packages in `MoveMentorChess.App.deps.json`: revisit the notices when dependencies or assets change. A successful package build checks that notices are present, not that redistribution is cleared.
-- Resolve every open item in [the third-party notices](THIRD-PARTY-NOTICES.md), including the opening seed, the tracking images, and the project copyright line. Do not publish while any redistributed component has unclear terms.
+- Verify the opening seed against `OpeningSeed/provenance.json` and check the project copyright line. Confirm the tracking images are absent from the Windows ZIP and that the GitHub-generated source ZIP and tarball exclude them and their duplicate test fixtures. See the [third-party notices](THIRD-PARTY-NOTICES.md).
 - Once the checklist is complete, publish the draft manually on GitHub.
 
 ## Read the workflow results

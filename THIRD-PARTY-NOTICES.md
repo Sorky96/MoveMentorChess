@@ -8,7 +8,7 @@ versions are listed in `MoveMentorChess.App.deps.json` in the same archive.
 
 - **Avalonia**, including the Fluent theme and the Inter font integration:
   [MIT](LICENSES/Avalonia.txt). The license is identical at the resolved source
-  revisions for [12.2.0](https://github.com/AvaloniaUI/Avalonia/blob/5d9e6d1b0e87337f74f233bead580db186412357/licence.md),
+  revisions for [12.2.1](https://github.com/AvaloniaUI/Avalonia/blob/f82550b9cd828c89a362de308cf57e433b6f147f/licence.md),
   [12.1.4](https://github.com/AvaloniaUI/Avalonia/blob/2d79ba55fae1b1e71c69f93a668080c9029e6a31/licence.md),
   and [12.1.6](https://github.com/AvaloniaUI/Avalonia/blob/cf8e564674700348947e93ab19105f27afe859a9/licence.md).
 - **Inter** is embedded in `Avalonia.Fonts.Inter`. The shipped fonts are under
@@ -49,16 +49,17 @@ redistribute those runtime packs. SQLite is accessed through Windows'
 `winsqlite3.dll`; no separate SQLite binary is included. Stockfish and local
 LLM executables and models are not bundled.
 
-## Assets awaiting redistribution verification
+## Opening theory
 
-This notice is not a clearance to publish the ZIP.
+The bundled opening database was generated from the [January 2013 Lichess standard rated games export](https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst).
+Lichess makes the [standard-games dataset](https://database.lichess.org/#standard) available under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The package includes the source and build details in `OpeningSeed/provenance.json`.
 
-| Package path | What is still needed |
-| --- | --- |
-| `OpeningSeed/opening-seed.db` | Identify the source corpus, its version and redistribution terms, and the generation command, or replace it with a reproducible seed from verified data. Current SHA-256: `0e2fb6b36a04752c9118f6c7d21a97977033c3b520c805507eb00cdbd2d68823`. |
-| `Images/*.png` | Confirm the source and redistribution terms for all 12 tracking piece templates, or replace them. They are separate from the glyphs rendered on the app's main board. |
-| `TrackingTemplates/ChessComReference_*.png` | Confirm the source and redistribution terms for both reference captures, or replace them. Identical images also exist in the source tree's test fixtures. |
+## Tracking assets excluded from release archives
 
-The copyright line in the project's `LICENSE.txt` still needs the actual year
-and holder confirmed by the project owner. Do not infer the copyright holder
-from a GitHub username.
+The tracking piece templates under `Images/` and reference captures under
+`TrackingTemplates/` still require redistribution verification. They are
+excluded from the Windows ZIP. The Git archive rules also exclude the templates,
+captures, and duplicate test fixtures from source archives. Use a Git checkout
+to run tracking tests that need these fixtures. The main board renders its own
+piece glyphs.
