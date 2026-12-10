@@ -24,8 +24,11 @@
                  PlaceholderText="{loc:Localize SavedGamesFilterPlaceholder}"
                  TextChanged="FilterTextBox_OnTextChanged" />
         <Button Content="{loc:Localize SavedGamesLoadSelected}" Click="LoadSelectedButton_Click" />
-        <Button Content="{loc:Localize SavedAnalysesDeleteSelected}" Click="DeleteSelectedButton_Click" />
+        <Button x:Name="DeleteGameButton" IsEnabled="False"
+                Content="{loc:Localize SavedGamesDeleteGame}" Click="DeleteSelectedButton_Click" />
         <Button Content="{loc:Localize SettingsClose}" Click="CancelButton_Click" />
+        <TextBlock x:Name="DeleteErrorText" IsVisible="False"
+                   VerticalAlignment="Center" Text="{loc:Localize SavedGamesDeleteFailed}" />
       </StackPanel>
     </Border>
 

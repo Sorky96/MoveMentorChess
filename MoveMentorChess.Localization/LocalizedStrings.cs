@@ -25,6 +25,8 @@ public static class LocalizedStrings
     public const string SettingsBulkMoveTime = nameof(SettingsBulkMoveTime);
     public const string SettingsFooter = nameof(SettingsFooter);
     public const string SettingsCancel = nameof(SettingsCancel);
+    public const string SavedGamesDeleteGameTitle = nameof(SavedGamesDeleteGameTitle);
+    public const string SavedGamesDeleteGameWarning = nameof(SavedGamesDeleteGameWarning);
     public const string SettingsSave = nameof(SettingsSave);
     public const string SettingsFullGpuDescription = nameof(SettingsFullGpuDescription);
     public const string SettingsBalancedGpuDescription = nameof(SettingsBalancedGpuDescription);

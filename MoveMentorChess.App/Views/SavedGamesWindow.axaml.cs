@@ -1,7 +1,11 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
 using MoveMentorChess.App.ViewModels;
+using MoveMentorChess.Localization;
 using MoveMentorChess.Persistence;
 
 namespace MoveMentorChess.App.Views;
@@ -32,6 +36,8 @@ public partial class SavedGamesWindow : Window
 
     public ImportedGame? SelectedGame { get; private set; }
 
+    internal event EventHandler<string>? GameDeleted;
+
     private void FilterTextBox_OnTextChanged(object? sender, TextChangedEventArgs e)
     {
         RefreshList();
@@ -44,7 +50,7 @@ public partial class SavedGamesWindow : Window
 
     private void GamesListBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        // Selection is enough; row details are intentionally replaced by a denser table-like layout.
+        DeleteGameButton.IsEnabled = GamesListBox.SelectedItem is SavedGameItemViewModel;
     }
 
     private void GamesListBox_OnDoubleTapped(object? sender, TappedEventArgs e)
@@ -67,19 +73,83 @@ public partial class SavedGamesWindow : Window
         LoadSelectedGame();
     }
 
-    private void DeleteSelectedButton_Click(object? sender, RoutedEventArgs e)
+    private async void DeleteSelectedButton_Click(object? sender, RoutedEventArgs e)
     {
         if (GamesListBox.SelectedItem is not SavedGameItemViewModel item)
         {
             return;
         }
 
-        if (!dataService.DeleteGameAndCachedAnalysis(item.Summary.GameFingerprint))
+        string fingerprint = item.Summary.GameFingerprint;
+        DeleteErrorText.IsVisible = false;
+        DeleteGameButton.IsEnabled = false;
+        bool deleted;
+        try
         {
+            deleted = await DeleteConfirmedGameAsync(dataService, fingerprint, () => ConfirmGameDeletionAsync(item.Summary));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            PersistenceDiagnostics.Logger.WriteWarning(nameof(SavedGamesWindow), "Failed to delete the saved game.", ex);
+            DeleteErrorText.IsVisible = true;
             return;
         }
+        finally
+        {
+            DeleteGameButton.IsEnabled = GamesListBox.SelectedItem is SavedGameItemViewModel;
+        }
 
-        RefreshList();
+        if (deleted)
+        {
+            GameDeleted?.Invoke(this, fingerprint);
+            RefreshList();
+        }
+    }
+
+    internal static async Task<bool> DeleteConfirmedGameAsync(
+        ISavedLibraryDataService dataService, string fingerprint, Func<Task<bool?>> confirm)
+        => await confirm() == true && dataService.DeleteGameAndCachedAnalysis(fingerprint);
+
+    private Task<bool?> ConfirmGameDeletionAsync(SavedImportedGameSummary game)
+    {
+        string white = string.IsNullOrWhiteSpace(game.WhitePlayer) ? Localizer.Text(LocalizedStrings.CommonWhite) : game.WhitePlayer;
+        string black = string.IsNullOrWhiteSpace(game.BlackPlayer) ? Localizer.Text(LocalizedStrings.CommonBlack) : game.BlackPlayer;
+        string date = string.IsNullOrWhiteSpace(game.DateText) ? Localizer.Text(LocalizedStrings.CommonUnknown) : game.DateText;
+        string title = Localizer.Text(LocalizedStrings.SavedGamesDeleteGameTitle);
+        Button cancel = new() { Content = Localizer.Text(LocalizedStrings.SettingsCancel), IsCancel = true };
+        Button delete = new() { Content = title };
+        Window dialog = new()
+        {
+            Title = title,
+            Width = 480,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(20),
+                Spacing = 16,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = Localizer.Format(LocalizedStrings.SavedGamesDeleteGameWarning, white, black, date),
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8,
+                        Children = { cancel, delete }
+                    }
+                }
+            }
+        };
+        cancel.Click += (_, _) => dialog.Close(false);
+        delete.Click += (_, _) => dialog.Close(true);
+        dialog.Opened += (_, _) => cancel.Focus();
+        return dialog.ShowDialog<bool?>(this);
     }
 
     private void CancelButton_Click(object? sender, RoutedEventArgs e)
@@ -127,10 +197,8 @@ public partial class SavedGamesWindow : Window
 
         items = query.ToList();
         GamesListBox.ItemsSource = items;
-        if (items.Count > 0)
-        {
-            GamesListBox.SelectedIndex = 0;
-        }
+        GamesListBox.SelectedIndex = -1;
+        DeleteGameButton.IsEnabled = false;
     }
 
     private void ToggleSort(SavedGamesSortColumn column)

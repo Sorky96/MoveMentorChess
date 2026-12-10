@@ -95,7 +95,7 @@ public partial class MainWindow : Window
 
     private async void LoadSavedButton_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainWindowViewModel viewModel)
+        if (DataContext is not MainWindowViewModel viewModel || viewModel.IsBusy)
         {
             return;
         }
@@ -107,6 +107,7 @@ public partial class MainWindow : Window
         }
 
         SavedGamesWindow dialog = new(savedLibrary);
+        dialog.GameDeleted += (_, fingerprint) => viewModel.ForgetDeletedGameAnalysis(fingerprint);
         bool? result = await dialog.ShowDialog<bool?>(this);
         if (result == true && dialog.SelectedGame is not null)
         {

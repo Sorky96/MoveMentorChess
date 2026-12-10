@@ -206,6 +206,23 @@ public sealed class MainWindowImportReplayTests
     }
 
     [Fact]
+    public void ForgetDeletedGameAnalysis_ClearsOnlyMatchingAnalysisWithoutUnloadingReplay()
+    {
+        MainWindowViewModel viewModel = CreateViewModel(new RecordingMainWindowAnalysisDataService());
+        ImportedGame game = PgnGameParser.Parse(FourPlyPgn);
+        viewModel.LoadAnalysisResult(CreateAnalysisResultWithBlunder(game));
+
+        viewModel.ForgetDeletedGameAnalysis("unrelated-game");
+        Assert.Single(viewModel.AnalysisMistakes);
+
+        viewModel.ForgetDeletedGameAnalysis(GameFingerprint.Compute(game.PgnText));
+        Assert.Empty(viewModel.AnalysisMistakes);
+        Assert.True(viewModel.HasImportedGame);
+        Assert.Equal(4, viewModel.ImportedMoves.Count);
+        Assert.All(viewModel.ImportedMoves, item => Assert.False(item.HasAnalysisLabel));
+    }
+
+    [Fact]
     public async Task ImportPgn_WhenReplayFailsReportsParseFailureAndDoesNotReplaceState()
     {
         RecordingMainWindowAnalysisDataService dataService = new();

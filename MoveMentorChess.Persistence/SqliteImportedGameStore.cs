@@ -125,12 +125,22 @@ internal static class SqliteImportedGameStore
     {
         bool exists = database.Exists(
             """
-            SELECT 1
-            FROM imported_games
-            WHERE game_fingerprint = ?1
+            SELECT 1 FROM imported_games WHERE game_fingerprint = ?1
+            UNION ALL
+            SELECT 1 FROM analysis_moves WHERE game_fingerprint = ?1
+            UNION ALL
+            SELECT 1 FROM analysis_results WHERE game_fingerprint = ?1
+            UNION ALL
+            SELECT 1 FROM analysis_window_states WHERE game_fingerprint = ?1
+            UNION ALL
+            SELECT 1 FROM move_advice_feedbacks WHERE game_fingerprint = ?1
             LIMIT 1;
             """,
             statement => statement.BindText(1, gameFingerprint));
+        if (!exists)
+        {
+            return false;
+        }
 
         database.ExecuteNonQuery(
             """
@@ -163,7 +173,7 @@ internal static class SqliteImportedGameStore
             """,
             statement => statement.BindText(1, gameFingerprint));
 
-        return exists;
+        return true;
     }
 
     public static void ClearImportedAnalysisData(SqliteDatabase database)

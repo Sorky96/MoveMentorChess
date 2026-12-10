@@ -613,6 +613,22 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         StatusMessage = "Could not open the selected opening position.";
     }
 
+    internal void ForgetDeletedGameAnalysis(string fingerprint)
+    {
+        if (importedGameReplay.Game is not { } currentGame
+            || !string.Equals(GameFingerprint.Compute(currentGame.PgnText), fingerprint, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        cachedAnalysisResultsBySide.Clear();
+        cachedAnalysisResult = null;
+        ApplyAnalysisToImportedMoves();
+        ApplyAnalysisFilter();
+        OnImportedReplayStateChanged();
+        RaiseCommandStates();
+    }
+
     public AnalysisWindowRequest? CreateAnalysisWindowRequest()
     {
         ImportedGame? currentGame = importedGameReplay.Game;

@@ -188,7 +188,9 @@ public sealed class SqliteAnalysisStore :
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gameFingerprint);
 
-        return WithDatabase(database => SqliteImportedGameStore.DeleteImportedGame(database, gameFingerprint));
+        bool deleted = false;
+        WithImmediateTransaction(database => deleted = SqliteImportedGameStore.DeleteImportedGame(database, gameFingerprint));
+        return deleted;
     }
 
     public void ClearImportedAnalysisData()
