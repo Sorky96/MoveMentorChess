@@ -4,6 +4,9 @@
              RequestedThemeVariant="Dark">
   <Application.Styles>
     <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="Icon" Value="avares://MoveMentorChess.App/Assets/MoveMentorChess.ico" />
+    </Style>
   </Application.Styles>
 
   <Application.Resources>
