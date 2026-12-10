@@ -70,7 +70,8 @@ internal static class SqliteOpeningTrainingScheduleStore
         SqliteDatabase database,
         string? playerKey,
         DateTime nowUtc,
-        int limit = 50)
+        int limit,
+        int offset)
     {
         string normalizedPlayerKey = SqliteOpeningTrainingDataConverters.NormalizePlayerKey(playerKey);
         int safeLimit = Math.Clamp(limit, 1, 500);
@@ -82,8 +83,8 @@ internal static class SqliteOpeningTrainingScheduleStore
             WHERE status = ?1
               AND due_utc <= ?2
               {(string.IsNullOrWhiteSpace(normalizedPlayerKey) ? string.Empty : "AND player_key = ?3")}
-            ORDER BY priority DESC, due_utc ASC
-            LIMIT {safeLimit};
+            ORDER BY priority DESC, due_utc ASC, id ASC
+            LIMIT ?4 OFFSET ?5;
             """);
 
         statement.BindInt(1, (int)OpeningTrainingScheduledActionStatus.Pending);
@@ -92,6 +93,9 @@ internal static class SqliteOpeningTrainingScheduleStore
         {
             statement.BindText(3, normalizedPlayerKey);
         }
+
+        statement.BindInt(4, safeLimit);
+        statement.BindInt(5, offset);
 
         while (statement.Step() == SqliteRow)
         {

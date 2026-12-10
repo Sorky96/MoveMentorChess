@@ -54,6 +54,12 @@ public sealed class OpeningTheoryQueryService
             .ToList();
     }
 
+    public OpeningLineCatalogItem? FindOpeningLine(OpeningLineKey key)
+    {
+        OpeningLineCatalogItem? line = key.IsEmpty ? null : store.FindOpeningLine(key);
+        return line is not null && IsLineEcoConsistent(line) ? line : null;
+    }
+
     public bool TryGetOpeningOverview(
         OpeningLineKey lineKey,
         RepertoireSide repertoireSide,
@@ -66,8 +72,7 @@ public sealed class OpeningTheoryQueryService
             return false;
         }
 
-        OpeningLineCatalogItem? line = store.ListOpeningLines(limit: 500)
-            .FirstOrDefault(item => item.LineKey == lineKey);
+        OpeningLineCatalogItem? line = store.FindOpeningLine(lineKey);
         if (line is null)
         {
             overview = null;

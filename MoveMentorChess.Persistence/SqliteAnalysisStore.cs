@@ -132,6 +132,9 @@ public sealed class SqliteAnalysisStore :
             SqliteOpeningTheoryStore.GetOpeningMovesByPositionKey(database, positionKey, limit, playableOnly));
     }
 
+    public OpeningLineCatalogItem? FindOpeningLine(OpeningLineKey key)
+        => WithDatabase(database => SqliteOpeningTheoryStore.FindOpeningLine(database, key));
+
     public IReadOnlyList<OpeningLineCatalogItem> ListOpeningLines(string? filterText = null, RepertoireSide? repertoireSide = null, int limit = 100)
     {
         return WithDatabase(database =>
@@ -322,9 +325,14 @@ public sealed class SqliteAnalysisStore :
     }
 
     public IReadOnlyList<OpeningTrainingScheduledAction> ListDueOpeningTrainingScheduledActions(string? playerKey, DateTime nowUtc, int limit = 50)
+    => ListDueOpeningTrainingScheduledActionsPage(playerKey, nowUtc, limit, 0);
+
+    public IReadOnlyList<OpeningTrainingScheduledAction> ListDueOpeningTrainingScheduledActionsPage(
+        string? playerKey, DateTime nowUtc, int limit, int offset)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
         return WithDatabase(database =>
-            SqliteOpeningTrainingScheduleStore.ListDueScheduledActions(database, playerKey, nowUtc, limit));
+            SqliteOpeningTrainingScheduleStore.ListDueScheduledActions(database, playerKey, nowUtc, limit, offset));
     }
 
     public void MarkOpeningTrainingScheduledActionCompleted(string playerKey, string actionId, DateTime completedUtc)

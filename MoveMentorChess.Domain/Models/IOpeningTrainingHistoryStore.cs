@@ -11,5 +11,8 @@ public interface IOpeningTrainingHistoryStore
     IReadOnlyList<OpeningReviewItem> ListOpeningReviewItems(string? playerKey = null, int limit = 1000) => [];
     void SaveOpeningTrainingScheduledActions(string playerKey, IReadOnlyList<OpeningTrainingScheduledAction> actions) { }
     IReadOnlyList<OpeningTrainingScheduledAction> ListDueOpeningTrainingScheduledActions(string? playerKey, DateTime nowUtc, int limit = 50) => [];
+    IReadOnlyList<OpeningTrainingScheduledAction> ListDueOpeningTrainingScheduledActionsPage(
+        string? playerKey, DateTime nowUtc, int limit, int offset)
+        => offset == 0 ? ListDueOpeningTrainingScheduledActions(playerKey, nowUtc, limit) : [];
     void MarkOpeningTrainingScheduledActionCompleted(string playerKey, string actionId, DateTime completedUtc) { }
 }
