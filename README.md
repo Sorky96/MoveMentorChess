@@ -28,6 +28,8 @@ Download the Windows x64 self-contained ZIP from [GitHub Releases](https://githu
 
 For analysis, download Stockfish from its official site and select the executable in **Settings**. The app can open and replay PGN files without Stockfish. A local language model is optional.
 
+See the [Code signing policy](CODE_SIGNING.md) and [privacy notice](PRIVACY.md).
+
 For maintainers, see the [release checklist](RELEASING.md).
 
 ## Development requirements
