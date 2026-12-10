@@ -56,11 +56,33 @@ internal static class PersistenceOpeningTheorySourceResolver
                 return cachedBundledSeedStore;
             }
 
-            cachedBundledSeedPath = seedPath;
-            cachedBundledSeedStore = new SqliteAnalysisStore(
-                seedPath,
-                applyDerivedAnalysisDataVersionPolicy: false);
-            return cachedBundledSeedStore;
+            try
+            {
+                SqliteAnalysisStore seedStore = new(seedPath, applyDerivedAnalysisDataVersionPolicy: false);
+                string? seedVersion = seedStore.GetOpeningSeedVersion();
+                if (seedVersion is not null && string.IsNullOrWhiteSpace(seedVersion))
+                {
+                    throw new InvalidOperationException("The bundled opening seed has a blank version.");
+                }
+
+                OpeningTreeStoreSummary summary = seedStore.GetOpeningTreeSummary();
+                if (summary.NodeCount == 0 || summary.EdgeCount == 0)
+                {
+                    return null;
+                }
+
+                cachedBundledSeedPath = seedPath;
+                cachedBundledSeedStore = seedStore;
+                return seedStore;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                PersistenceDiagnostics.Logger.WriteWarning(
+                    nameof(PersistenceOpeningTheorySourceResolver),
+                    "Failed to read the bundled opening seed. Using the local opening tree.",
+                    ex);
+                return null;
+            }
         }
     }
 }

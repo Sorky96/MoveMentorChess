@@ -40,11 +40,17 @@ public static class AnalysisStoreProvider
     }
 
     private static SqliteAnalysisStore? CreateDefaultStoreSafely()
+        => CreateStoreSafely(null, SystemOpeningSeedRuntimeEnvironment.Instance);
+
+    internal static SqliteAnalysisStore? CreateStoreSafely(
+        string? localDatabasePath,
+        IOpeningSeedRuntimeEnvironment runtimeEnvironment)
     {
+        SqliteAnalysisStore localStore;
         try
         {
-            EnsureBundledOpeningSeedImported();
-            return SqliteAnalysisStore.CreateDefault();
+            localDatabasePath ??= SqliteAnalysisStore.GetDefaultDatabasePath();
+            localStore = new SqliteAnalysisStore(localDatabasePath);
         }
 #pragma warning disable CA1031
         catch (Exception ex)
@@ -56,13 +62,23 @@ public static class AnalysisStoreProvider
                 ex);
             return null;
         }
-    }
 
-    private static void EnsureBundledOpeningSeedImported()
-    {
-        OpeningSeedBootstrapper bootstrapper = new(
-            SqliteAnalysisStore.GetDefaultDatabasePath(),
-            OpeningSeedBootstrapper.GetDefaultBundledSeedPath());
-        bootstrapper.EnsureSeedImported();
+        try
+        {
+            OpeningSeedBootstrapper bootstrapper = new(
+                localDatabasePath,
+                OpeningSeedBootstrapper.GetDefaultBundledSeedPath(runtimeEnvironment),
+                runtimeEnvironment);
+            bootstrapper.EnsureSeedImported(localStore);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            PersistenceDiagnostics.Warning(
+                nameof(AnalysisStoreProvider),
+                "Failed to import the bundled opening seed. Keeping the local analysis store available.",
+                ex);
+        }
+
+        return localStore;
     }
 }
