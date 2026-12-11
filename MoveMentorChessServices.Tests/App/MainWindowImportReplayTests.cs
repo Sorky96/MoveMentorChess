@@ -328,6 +328,75 @@ public sealed class MainWindowImportReplayTests
         Assert.Equal(PlayerSide.White, dataService.StoredResults[0].Side);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChessComBulkAnalysis_UsesRequestedAccountForEngineAndCache(bool includeReturnGame)
+    {
+        const string requestedPlayer = "zULUoWNER";
+        string firstGame = FourPlyPgn.Replace("Alice", "AlphaOpponent").Replace("Bob", "ZuluOwner");
+        string returnGame = QueenPawnPgn.Replace("Carol", "ZULUOWNER").Replace("Drew", "AlphaOpponent");
+        string pgn = includeReturnGame ? firstGame + "\n\n" + returnGame : firstGame;
+        RecordingMainWindowAnalysisDataService dataService = new();
+        RecordingMainWindowAnalysisWorkflow workflow = new();
+        MainWindowViewModel viewModel = new(new RecordingMainWindowEngineSession(new RecordingEngineAnalyzer()),
+            dataService, workflow);
+
+        PgnFileImportResult imported = Assert.IsType<PgnFileImportResult>(await viewModel.ImportChessComPgnAsync(pgn));
+
+        Assert.True(imported.Saved);
+        Assert.Equal(includeReturnGame ? 2 : 1, imported.ImportedGames);
+        Assert.Equal("AlphaOpponent", MainWindowViewModel.DetectPrimaryPlayer(imported.Games));
+        Assert.True(MainWindowViewModel.HasGamesForAnalysisPlayer(imported.Games, requestedPlayer));
+
+        BulkPgnAnalysisResult result = await viewModel.AnalyzeImportedGamesAsync(imported.Games, requestedPlayer);
+
+        PlayerSide[] expectedSides = includeReturnGame ? [PlayerSide.Black, PlayerSide.White] : [PlayerSide.Black];
+        Assert.Equal(requestedPlayer, result.PrimaryPlayer);
+        Assert.Equal(expectedSides.Length, result.AnalyzedGames);
+        Assert.Equal(0, result.SkippedGames);
+        Assert.Equal(expectedSides, workflow.AnalyzedSides);
+        Assert.Equal(expectedSides, dataService.StoredResults.Select(entry => entry.Side));
+        Assert.Equal(expectedSides, dataService.CacheLookups
+            .Where(entry => entry.Options == workflow.BulkOptions).Select(entry => entry.Side));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChessComBulkAnalysis_SavesButNeverAnalyzesUnmatchedOrAmbiguousGames(bool includeMatchingGame)
+    {
+        const string requestedPlayer = "ZuluOwner";
+        string ambiguousGame = FourPlyPgn.Replace("Alice", "ZuluOwner").Replace("Bob", "zuluowner");
+        string pgn = FourPlyPgn + "\n\n" + ambiguousGame;
+        if (includeMatchingGame)
+        {
+            pgn += "\n\n" + QueenPawnPgn.Replace("Drew", "ZuluOwner");
+        }
+
+        RecordingMainWindowAnalysisDataService dataService = new();
+        RecordingMainWindowAnalysisWorkflow workflow = new();
+        MainWindowViewModel viewModel = new(new RecordingMainWindowEngineSession(new RecordingEngineAnalyzer()),
+            dataService, workflow);
+
+        PgnFileImportResult imported = Assert.IsType<PgnFileImportResult>(await viewModel.ImportChessComPgnAsync(pgn));
+
+        Assert.True(imported.Saved);
+        Assert.Equal(includeMatchingGame ? 3 : 2, Assert.Single(dataService.SavedGameBatches).Count);
+        Assert.Equal(includeMatchingGame, MainWindowViewModel.HasGamesForAnalysisPlayer(imported.Games, requestedPlayer));
+
+        BulkPgnAnalysisResult result = await viewModel.AnalyzeImportedGamesAsync(imported.Games, requestedPlayer);
+
+        Assert.Equal(requestedPlayer, result.PrimaryPlayer);
+        Assert.Equal(2, result.SkippedGames);
+        Assert.Equal(includeMatchingGame ? 1 : 0, result.AnalyzedGames);
+        Assert.Equal(includeMatchingGame ? 1 : 0, workflow.RunCreationCount);
+        PlayerSide[] expectedSides = includeMatchingGame ? [PlayerSide.Black] : [];
+        Assert.Equal(expectedSides, workflow.AnalyzedSides);
+        Assert.Equal(expectedSides, dataService.CacheLookups
+            .Where(entry => entry.Options == workflow.BulkOptions).Select(entry => entry.Side));
+    }
+
     private static MainWindowViewModel CreateViewModel(IMainWindowAnalysisDataService dataService)
         => new(new MissingStockfishPathResolver(), dataService);
 
@@ -391,6 +460,8 @@ public sealed class MainWindowImportReplayTests
 
         public List<(ImportedGame Game, PlayerSide Side, EngineAnalysisOptions Options, GameAnalysisResult Result)> StoredResults { get; } = [];
 
+        public List<(PlayerSide Side, EngineAnalysisOptions Options)> CacheLookups { get; } = [];
+
         public bool TrySaveImportedGame(ImportedGame game)
         {
             SavedGames.Add(game);
@@ -411,6 +482,7 @@ public sealed class MainWindowImportReplayTests
 
         public bool TryGetCachedAnalysis(ImportedGame game, PlayerSide side, EngineAnalysisOptions options, out GameAnalysisResult? result)
         {
+            CacheLookups.Add((side, options));
             result = null;
             return false;
         }
@@ -454,6 +526,8 @@ public sealed class MainWindowImportReplayTests
 
         public List<ImportedGame> AnalyzedGames { get; } = [];
 
+        public List<PlayerSide> AnalyzedSides { get; } = [];
+
         public List<EngineAnalysisOptions> UsedOptions { get; } = [];
 
         public EngineAnalysisOptions CreateDefaultAnalysisOptions()
@@ -479,6 +553,7 @@ public sealed class MainWindowImportReplayTests
                 CancellationToken cancellationToken = default)
             {
                 owner.AnalyzedGames.Add(game);
+                owner.AnalyzedSides.Add(side);
                 owner.UsedOptions.Add(options);
                 return Task.FromResult(CreateAnalysisResultWithBlunder(game, side));
             }
