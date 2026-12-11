@@ -47,6 +47,14 @@ public sealed partial class MainWindowViewModel
     internal async Task<PgnFileImportResult?> ImportPgnFileAsync(Func<Task<Stream>> openRead)
     {
         ArgumentNullException.ThrowIfNull(openRead);
+        return await ImportPgnBatchAsync(() => PgnImportFileReader.ReadAsync(openRead));
+    }
+
+    internal Task<PgnFileImportResult?> ImportChessComPgnAsync(string pgnText) =>
+        ImportPgnBatchAsync(() => Task.FromResult<string?>(pgnText));
+
+    private async Task<PgnFileImportResult?> ImportPgnBatchAsync(Func<Task<string?>> readPgn)
+    {
         if (IsBusy)
         {
             return null;
@@ -58,7 +66,7 @@ public sealed partial class MainWindowViewModel
             string? pgnText;
             try
             {
-                pgnText = await PgnImportFileReader.ReadAsync(openRead);
+                pgnText = await readPgn();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
             {

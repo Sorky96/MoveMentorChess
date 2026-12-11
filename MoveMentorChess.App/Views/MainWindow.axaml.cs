@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -115,6 +117,33 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void ChessComImportButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel || viewModel.IsBusy)
+        {
+            return;
+        }
+
+        string? pgn;
+        using (SocketsHttpHandler handler = new()
+        {
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10)
+        })
+        using (HttpClient httpClient = new(handler, disposeHandler: false))
+        {
+            ChessComImportWindow dialog = new(new ChessComArchiveClient(httpClient));
+            pgn = await dialog.ShowDialog<string?>(this);
+        }
+
+        if (pgn is not null)
+        {
+            PgnFileImportResult? result = await viewModel.ImportChessComPgnAsync(pgn);
+            await ShowBatchImportResultAsync(viewModel, result, Localizer.Text(LocalizedStrings.ChessComImportTitle));
+        }
+    }
+
     private async void LoadPgnFileButton_Click(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainWindowViewModel viewModel || viewModel.IsBusy)
@@ -145,12 +174,16 @@ public partial class MainWindow : Window
         }
 
         PgnFileImportResult? importResult = await viewModel.ImportPgnFileAsync(async () => await file.OpenReadAsync());
+        await ShowBatchImportResultAsync(viewModel, importResult, Localizer.Text(LocalizedStrings.MainDialogLoadPgnFile));
+    }
+
+    private async Task ShowBatchImportResultAsync(MainWindowViewModel viewModel, PgnFileImportResult? importResult, string title)
+    {
         if (importResult is null)
         {
             return;
         }
 
-        string title = Localizer.Text(LocalizedStrings.MainDialogLoadPgnFile);
         string errorDetails = importResult.FirstError is { Length: > 0 } error ? $"\n{error}" : string.Empty;
         if (importResult.ImportedGames == 0 || !importResult.Saved)
         {
@@ -317,6 +350,7 @@ public partial class MainWindow : Window
         HeroAnalyzeGameButton.Content = Localizer.Text(LocalizedStrings.MainAnalyzeGame);
         PastePgnButton.Content = Localizer.Text(LocalizedStrings.MainPastePgn);
         LoadPgnFileButton.Content = Localizer.Text(LocalizedStrings.MainLoadPgnFile);
+        ChessComImportButton.Content = Localizer.Text(LocalizedStrings.ChessComImportTitle);
         ApplyNextButton.Content = Localizer.Text(LocalizedStrings.MainApplyNext);
         ApplySelectedButton.Content = Localizer.Text(LocalizedStrings.MainApplySelected);
         AnalyzeImportedButton.Content = Localizer.Text(LocalizedStrings.MainAnalyzeImported);
@@ -327,6 +361,7 @@ public partial class MainWindow : Window
         SettingsButton.Content = Localizer.Text(LocalizedStrings.MainSettings);
         OpeningCoverageButton.Content = Localizer.Text(LocalizedStrings.MainOpeningCoverage);
         CloseAppButton.Content = Localizer.Text(LocalizedStrings.MainCloseApp);
+        ToolTip.SetTip(StopImportButton, Localizer.Text(LocalizedStrings.MainStopImport));
     }
 
     private async Task<LegalMoveInfo?> ShowPromotionDialogAsync(IReadOnlyList<LegalMoveInfo> moves)

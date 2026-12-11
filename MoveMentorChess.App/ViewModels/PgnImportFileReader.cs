@@ -7,7 +7,7 @@ internal static class PgnImportFileReader
     internal const int MaxMiB = 8;
     internal const int MaxBytes = MaxMiB * 1024 * 1024;
 
-    internal static async Task<string?> ReadAsync(Func<Task<Stream>> openRead)
+    internal static async Task<string?> ReadAsync(Func<Task<Stream>> openRead, CancellationToken cancellationToken = default)
     {
         await using Stream source = await openRead().ConfigureAwait(false);
         using MemoryStream data = new();
@@ -17,12 +17,12 @@ internal static class PgnImportFileReader
         while (true)
         {
             int readSize = Math.Min(buffer.Length, MaxBytes + 1 - (int)data.Length);
-            int bytesRead = await source.ReadAsync(buffer.AsMemory(0, readSize)).ConfigureAwait(false);
+            int bytesRead = await source.ReadAsync(buffer.AsMemory(0, readSize), cancellationToken).ConfigureAwait(false);
             if (bytesRead == 0)
             {
                 data.Position = 0;
                 using StreamReader reader = new(data, leaveOpen: true);
-                return await reader.ReadToEndAsync().ConfigureAwait(false);
+                return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
             }
 
             if (data.Length + bytesRead > MaxBytes)

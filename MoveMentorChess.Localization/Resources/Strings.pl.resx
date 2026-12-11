@@ -585,4 +585,18 @@
   <data name="OpeningTrainerRetryReviewCompletion" xml:space="preserve"><value>Ponów zakończenie powtórki</value></data>
   <data name="OpeningTrainerReviewCompletionPending" xml:space="preserve"><value>Odpowiedź została zapisana, ale powtórka nadal oczekuje.</value></data>
   <data name="OpeningTrainerReviewPositionUnavailable" xml:space="preserve"><value>Pozycja tej powtórki jest niedostępna. Powtórka nadal oczekuje.</value></data>
+  <data name="ChessComImportTitle" xml:space="preserve"><value>Import z Chess.com</value></data>
+  <data name="ChessComImportIntro" xml:space="preserve"><value>Pobierz publiczne partie z jednego miesiąca. MoveMentorChess to niezależny projekt, który nie jest powiązany z Chess.com.</value></data>
+  <data name="ChessComImportUsername" xml:space="preserve"><value>Nazwa użytkownika Chess.com</value></data>
+  <data name="ChessComImportYear" xml:space="preserve"><value>Rok</value></data>
+  <data name="ChessComImportMonth" xml:space="preserve"><value>Miesiąc (1–12)</value></data>
+  <data name="ChessComImportInvalidUsername" xml:space="preserve"><value>Wpisz nazwę użytkownika Chess.com złożoną z liter, cyfr, podkreśleń lub łączników.</value></data>
+  <data name="ChessComImportInvalidDate" xml:space="preserve"><value>Wpisz poprawny rok i miesiąc. Wybierz bieżący lub wcześniejszy miesiąc.</value></data>
+  <data name="ChessComImportDownloading" xml:space="preserve"><value>Pobieranie partii z Chess.com…</value></data>
+  <data name="ChessComImportNoGames" xml:space="preserve"><value>Brak publicznych partii. Sprawdź nazwę użytkownika i miesiąc.</value></data>
+  <data name="ChessComImportTimeout" xml:space="preserve"><value>Przekroczono czas pobierania. Spróbuj ponownie.</value></data>
+  <data name="ChessComImportRateLimited" xml:space="preserve"><value>Chess.com ogranicza żądania. Odczekaj chwilę i spróbuj ponownie.</value></data>
+  <data name="ChessComImportFailed" xml:space="preserve"><value>Nie udało się pobrać partii z Chess.com. Sprawdź połączenie i spróbuj ponownie.</value></data>
+  <data name="MainWindowTitle" xml:space="preserve"><value>MoveMentor Chess</value></data>
+  <data name="MainStopImport" xml:space="preserve"><value>Przerwij import</value></data>
 </root>

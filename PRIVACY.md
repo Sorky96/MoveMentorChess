@@ -10,6 +10,7 @@ The app stores settings, imported PGN games and their metadata, saved analysis, 
 
 - The app sends positions and engine commands to the UCI engine executable you configure, such as Stockfish, through a local process. The optional llama.cpp integration sends prompts to a local process or a server on the same computer. The portable ZIP includes neither the engine nor a language model.
 - The app can run an external advice command if you configure one. That command receives the prompt and can handle it according to its own behavior and privacy terms.
+- When you choose to import from Chess.com, the app requests public PGNs directly from Chess.com. The request includes the username and month you entered, the app identifier, and the usual network information such as your IP address. Imported games are saved locally. See the [Chess.com privacy policy](https://www.chess.com/legal/privacy).
 - Downloads, updates you fetch yourself, and feedback you post on GitHub are handled by GitHub. See the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). Review files or logs for private data before attaching them to a public issue.
 
 ## Removing local data

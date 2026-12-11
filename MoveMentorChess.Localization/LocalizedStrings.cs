@@ -45,6 +45,8 @@ public static class LocalizedStrings
     public const string NarrationWittyAlien = nameof(NarrationWittyAlien);
 
     public const string MainRotateBoard = nameof(MainRotateBoard);
+    public const string MainWindowTitle = nameof(MainWindowTitle);
+    public const string MainStopImport = nameof(MainStopImport);
     public const string MainUndo = nameof(MainUndo);
     public const string MainConfigureEngine = nameof(MainConfigureEngine);
     public const string MainPastePgn = nameof(MainPastePgn);
@@ -80,6 +82,18 @@ public static class LocalizedStrings
     public const string MainDialogPgnAnalysisFinished = nameof(MainDialogPgnAnalysisFinished);
     public const string MainDialogOk = nameof(MainDialogOk);
     public const string MainPgnFiles = nameof(MainPgnFiles);
+    public const string ChessComImportTitle = nameof(ChessComImportTitle);
+    public const string ChessComImportIntro = nameof(ChessComImportIntro);
+    public const string ChessComImportUsername = nameof(ChessComImportUsername);
+    public const string ChessComImportYear = nameof(ChessComImportYear);
+    public const string ChessComImportMonth = nameof(ChessComImportMonth);
+    public const string ChessComImportInvalidUsername = nameof(ChessComImportInvalidUsername);
+    public const string ChessComImportInvalidDate = nameof(ChessComImportInvalidDate);
+    public const string ChessComImportDownloading = nameof(ChessComImportDownloading);
+    public const string ChessComImportNoGames = nameof(ChessComImportNoGames);
+    public const string ChessComImportTimeout = nameof(ChessComImportTimeout);
+    public const string ChessComImportRateLimited = nameof(ChessComImportRateLimited);
+    public const string ChessComImportFailed = nameof(ChessComImportFailed);
     public const string MainBulkAnalyzedPlayer = nameof(MainBulkAnalyzedPlayer);
     public const string MainBulkDetectedPlayerNone = nameof(MainBulkDetectedPlayerNone);
     public const string MainBulkNewAnalyses = nameof(MainBulkNewAnalyses);

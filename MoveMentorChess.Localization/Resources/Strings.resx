@@ -588,4 +588,18 @@
   <data name="OpeningTrainerRetryReviewCompletion" xml:space="preserve"><value>Retry closing review</value></data>
   <data name="OpeningTrainerReviewCompletionPending" xml:space="preserve"><value>Your answer was saved, but the review is still pending.</value></data>
   <data name="OpeningTrainerReviewPositionUnavailable" xml:space="preserve"><value>The original review position is unavailable. The review is still pending.</value></data>
+  <data name="ChessComImportTitle" xml:space="preserve"><value>Import from Chess.com</value></data>
+  <data name="ChessComImportIntro" xml:space="preserve"><value>Download public games for one month. MoveMentorChess is independently developed and has no affiliation with Chess.com.</value></data>
+  <data name="ChessComImportUsername" xml:space="preserve"><value>Chess.com username</value></data>
+  <data name="ChessComImportYear" xml:space="preserve"><value>Year</value></data>
+  <data name="ChessComImportMonth" xml:space="preserve"><value>Month (1–12)</value></data>
+  <data name="ChessComImportInvalidUsername" xml:space="preserve"><value>Enter a Chess.com username using letters, numbers, underscores, or hyphens.</value></data>
+  <data name="ChessComImportInvalidDate" xml:space="preserve"><value>Enter a valid year and month up to the current month.</value></data>
+  <data name="ChessComImportDownloading" xml:space="preserve"><value>Downloading games from Chess.com…</value></data>
+  <data name="ChessComImportNoGames" xml:space="preserve"><value>No public games were found. Check the username and month.</value></data>
+  <data name="ChessComImportTimeout" xml:space="preserve"><value>The download timed out. Try again.</value></data>
+  <data name="ChessComImportRateLimited" xml:space="preserve"><value>Chess.com is limiting requests. Wait a moment and try again.</value></data>
+  <data name="ChessComImportFailed" xml:space="preserve"><value>Could not download games from Chess.com. Check your connection and try again.</value></data>
+  <data name="MainWindowTitle" xml:space="preserve"><value>MoveMentor Chess</value></data>
+  <data name="MainStopImport" xml:space="preserve"><value>Stop import</value></data>
 </root>
