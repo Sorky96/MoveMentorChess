@@ -66,7 +66,7 @@
   <data name="MainDialogNoReplayableGames" xml:space="preserve"><value>W wybranym pliku PGN nie znaleziono partii możliwych do odtworzenia.</value></data>
   <data name="MainDialogLoadedGamesEngineUnavailable" xml:space="preserve"><value>Wczytano {0} partii. Silnik analizy jest niedostępny, więc analiza zbiorcza nie może teraz wystartować.</value></data>
   <data name="MainDialogAnalyzeImportedGamesTitle" xml:space="preserve"><value>Analizować zaimportowane partie?</value></data>
-  <data name="MainDialogLoadedGames" xml:space="preserve"><value>Wczytano {0} partii z pliku PGN.</value></data>
+  <data name="MainDialogLoadedGames" xml:space="preserve"><value>Wczytano {0} partii.</value></data>
   <data name="MainDialogSkippedGames" xml:space="preserve"><value>Pominięto {0} partii, których nie udało się sparsować lub odtworzyć.</value></data>
   <data name="MainDialogNoRecurringPlayer" xml:space="preserve"><value>Nie wykryto powtarzającego się gracza, więc analiza użyje aktualnie wybranej strony.</value></data>
   <data name="MainDialogDetectedPlayer" xml:space="preserve"><value>Wykryty gracz: {0}. Analizowane będą tylko jego ruchy, jako białych albo czarnych zależnie od partii.</value></data>
@@ -599,4 +599,6 @@
   <data name="ChessComImportFailed" xml:space="preserve"><value>Nie udało się pobrać partii z Chess.com. Sprawdź połączenie i spróbuj ponownie.</value></data>
   <data name="MainWindowTitle" xml:space="preserve"><value>MoveMentor Chess</value></data>
   <data name="MainStopImport" xml:space="preserve"><value>Przerwij import</value></data>
+  <data name="ChessComImportAnalysisTarget" xml:space="preserve"><value>Gracz Chess.com: {0}. Analiza obejmie tylko partie, w których temu kontu można jednoznacznie przypisać kolor.</value></data>
+  <data name="ChessComImportNoAnalysisMatch" xml:space="preserve"><value>W żadnej z wczytanych partii nie można jednoznacznie przypisać koloru graczowi {0}. Partie zapisano, ale nie można rozpocząć analizy zbiorczej dla tego konta.</value></data>
 </root>

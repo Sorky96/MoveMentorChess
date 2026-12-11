@@ -69,7 +69,7 @@
   <data name="MainDialogNoReplayableGames" xml:space="preserve"><value>No replayable games were found in the selected PGN file.</value></data>
   <data name="MainDialogLoadedGamesEngineUnavailable" xml:space="preserve"><value>Loaded {0} games. The analysis engine is unavailable, so bulk analysis cannot start now.</value></data>
   <data name="MainDialogAnalyzeImportedGamesTitle" xml:space="preserve"><value>Analyze imported games?</value></data>
-  <data name="MainDialogLoadedGames" xml:space="preserve"><value>Loaded {0} games from the PGN file.</value></data>
+  <data name="MainDialogLoadedGames" xml:space="preserve"><value>Loaded {0} games.</value></data>
   <data name="MainDialogSkippedGames" xml:space="preserve"><value>Skipped {0} games that could not be parsed or replayed.</value></data>
   <data name="MainDialogNoRecurringPlayer" xml:space="preserve"><value>No recurring player could be detected, so analysis will use the currently selected side.</value></data>
   <data name="MainDialogDetectedPlayer" xml:space="preserve"><value>Detected player: {0}. Only that player's moves will be analyzed, as White or Black depending on each game.</value></data>
@@ -602,4 +602,6 @@
   <data name="ChessComImportFailed" xml:space="preserve"><value>Could not download games from Chess.com. Check your connection and try again.</value></data>
   <data name="MainWindowTitle" xml:space="preserve"><value>MoveMentor Chess</value></data>
   <data name="MainStopImport" xml:space="preserve"><value>Stop import</value></data>
+  <data name="ChessComImportAnalysisTarget" xml:space="preserve"><value>Chess.com player: {0}. Only games where this account is identified as White or Black will be analyzed.</value></data>
+  <data name="ChessComImportNoAnalysisMatch" xml:space="preserve"><value>No imported game identifies {0} as exactly one of the players. The games are saved, but bulk analysis cannot start for this account.</value></data>
 </root>

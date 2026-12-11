@@ -83,6 +83,8 @@ public static class LocalizedStrings
     public const string MainDialogOk = nameof(MainDialogOk);
     public const string MainPgnFiles = nameof(MainPgnFiles);
     public const string ChessComImportTitle = nameof(ChessComImportTitle);
+    public const string ChessComImportAnalysisTarget = nameof(ChessComImportAnalysisTarget);
+    public const string ChessComImportNoAnalysisMatch = nameof(ChessComImportNoAnalysisMatch);
     public const string ChessComImportIntro = nameof(ChessComImportIntro);
     public const string ChessComImportUsername = nameof(ChessComImportUsername);
     public const string ChessComImportYear = nameof(ChessComImportYear);
