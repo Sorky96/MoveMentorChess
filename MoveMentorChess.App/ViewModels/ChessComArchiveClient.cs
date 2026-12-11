@@ -1,18 +1,10 @@
 using System.Globalization;
-using System.Net;
 using System.Net.Http;
 
 namespace MoveMentorChess.App.ViewModels;
 
 internal sealed class ChessComArchiveClient(HttpClient client)
 {
-    internal static ChessComArchiveClient Shared { get; } = new(new HttpClient(new SocketsHttpHandler
-    {
-        AllowAutoRedirect = false,
-        AutomaticDecompression = DecompressionMethods.All,
-        PooledConnectionLifetime = TimeSpan.FromMinutes(10)
-    }));
-
     internal static bool IsValidUsername(string username) =>
         username.Length is > 0 and <= 32
         && username.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-');

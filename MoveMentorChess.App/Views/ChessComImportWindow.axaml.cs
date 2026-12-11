@@ -10,11 +10,13 @@ namespace MoveMentorChess.App.Views;
 
 public partial class ChessComImportWindow : Window
 {
+    private readonly ChessComArchiveClient archiveClient;
     private CancellationTokenSource? activeDownload;
     private bool closed;
 
-    public ChessComImportWindow()
+    internal ChessComImportWindow(ChessComArchiveClient archiveClient)
     {
+        this.archiveClient = archiveClient;
         InitializeComponent();
         DateTime now = DateTime.UtcNow;
         YearInput.Maximum = now.Year;
@@ -57,7 +59,7 @@ public partial class ChessComImportWindow : Window
         ImportStatus.Text = Localizer.Text(LocalizedStrings.ChessComImportDownloading);
         try
         {
-            string? pgn = await ChessComArchiveClient.Shared.DownloadAsync(
+            string? pgn = await archiveClient.DownloadAsync(
                 username, new DateOnly((int)year, (int)month, 1), download.Token);
             if (closed)
             {

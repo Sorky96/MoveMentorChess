@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -122,7 +124,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        string? pgn = await new ChessComImportWindow().ShowDialog<string?>(this);
+        string? pgn;
+        using (SocketsHttpHandler handler = new()
+        {
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10)
+        })
+        using (HttpClient httpClient = new(handler, disposeHandler: false))
+        {
+            ChessComImportWindow dialog = new(new ChessComArchiveClient(httpClient));
+            pgn = await dialog.ShowDialog<string?>(this);
+        }
+
         if (pgn is not null)
         {
             PgnFileImportResult? result = await viewModel.ImportChessComPgnAsync(pgn);
