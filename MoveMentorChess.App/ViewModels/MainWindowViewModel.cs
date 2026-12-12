@@ -417,14 +417,19 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
         StatusMessage = $"Loaded analysis for {result.AnalyzedSide}.";
     }
 
-    public async Task<BulkPgnAnalysisResult> AnalyzeImportedGamesAsync(IReadOnlyList<ImportedGame> games)
+    public async Task<BulkPgnAnalysisResult> AnalyzeImportedGamesAsync(
+        IReadOnlyList<ImportedGame> games, string? requestedPlayer = null)
     {
+        string? primaryPlayer = requestedPlayer ?? DetectPrimaryPlayer(games);
         if (IsBusy || engineSession.Analyzer is not { } engineAnalyzer || games.Count == 0)
         {
-            return new BulkPgnAnalysisResult(DetectPrimaryPlayer(games), 0, 0, 0, 0, []);
+            return new BulkPgnAnalysisResult(primaryPlayer, 0, 0, 0, 0, []);
         }
 
-        string? primaryPlayer = DetectPrimaryPlayer(games);
+        if (requestedPlayer is not null && !HasGamesForAnalysisPlayer(games, requestedPlayer))
+        {
+            return new BulkPgnAnalysisResult(requestedPlayer, 0, 0, games.Count, 0, []);
+        }
         int analyzed = 0;
         int cached = 0;
         int failed = 0;
@@ -450,8 +455,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             foreach (ImportedGame game in games)
             {
                 cancellation.Token.ThrowIfCancellationRequested();
-                PlayerSide side = ResolveAnalysisSide(game, primaryPlayer, SelectedAnalysisSide);
-                if (!PlayerMatchesSide(game, primaryPlayer, side))
+                PlayerSide? resolvedSide = primaryPlayer is null
+                    ? SelectedAnalysisSide
+                    : FindAnalysisPlayerSide(game, primaryPlayer, requireUniqueMatch: requestedPlayer is not null);
+                if (resolvedSide is not { } side)
                 {
                     skipped++;
                     continue;
@@ -1373,33 +1380,24 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IDisposable
             ?.Key;
     }
 
-    private static PlayerSide ResolveAnalysisSide(ImportedGame game, string? primaryPlayer, PlayerSide fallbackSide)
-    {
-        if (!string.IsNullOrWhiteSpace(primaryPlayer))
-        {
-            if (string.Equals(game.WhitePlayer, primaryPlayer, StringComparison.OrdinalIgnoreCase))
-            {
-                return PlayerSide.White;
-            }
+    internal static bool HasGamesForAnalysisPlayer(IReadOnlyList<ImportedGame> games, string player)
+        => games.Any(game => FindAnalysisPlayerSide(game, player, requireUniqueMatch: true) is not null);
 
-            if (string.Equals(game.BlackPlayer, primaryPlayer, StringComparison.OrdinalIgnoreCase))
-            {
-                return PlayerSide.Black;
-            }
+    private static PlayerSide? FindAnalysisPlayerSide(ImportedGame game, string player, bool requireUniqueMatch)
+    {
+        if (string.IsNullOrWhiteSpace(player))
+        {
+            return null;
         }
 
-        return fallbackSide;
-    }
-
-    private static bool PlayerMatchesSide(ImportedGame game, string? primaryPlayer, PlayerSide side)
-    {
-        if (string.IsNullOrWhiteSpace(primaryPlayer))
+        bool white = string.Equals(game.WhitePlayer, player, StringComparison.OrdinalIgnoreCase);
+        bool black = string.Equals(game.BlackPlayer, player, StringComparison.OrdinalIgnoreCase);
+        if (requireUniqueMatch && white == black)
         {
-            return true;
+            return null;
         }
 
-        string? playerName = side == PlayerSide.White ? game.WhitePlayer : game.BlackPlayer;
-        return string.Equals(playerName, primaryPlayer, StringComparison.OrdinalIgnoreCase);
+        return white ? PlayerSide.White : black ? PlayerSide.Black : null;
     }
 
     private static string BuildBulkAnalysisStatus(

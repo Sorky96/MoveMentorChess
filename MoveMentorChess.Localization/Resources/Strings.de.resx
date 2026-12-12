@@ -154,7 +154,7 @@
   <data name="MainDialogNoReplayableGames" xml:space="preserve"><value>In der ausgewählten PGN-Datei wurden keine abspielbaren Partien gefunden.</value></data>
   <data name="MainDialogLoadedGamesEngineUnavailable" xml:space="preserve"><value>{0} Partien geladen. Die Analyse-Engine ist nicht verfügbar, daher kann die Massenanalyse jetzt nicht starten.</value></data>
   <data name="MainDialogAnalyzeImportedGamesTitle" xml:space="preserve"><value>Importierte Partien analysieren?</value></data>
-  <data name="MainDialogLoadedGames" xml:space="preserve"><value>{0} Partien aus der PGN-Datei geladen.</value></data>
+  <data name="MainDialogLoadedGames" xml:space="preserve"><value>{0} Partien geladen.</value></data>
   <data name="MainDialogSkippedGames" xml:space="preserve"><value>{0} Partien übersprungen, die nicht geparst oder abgespielt werden konnten.</value></data>
   <data name="MainDialogNoRecurringPlayer" xml:space="preserve"><value>Es wurde kein wiederkehrender Spieler erkannt, daher verwendet die Analyse die aktuell ausgewählte Seite.</value></data>
   <data name="MainDialogDetectedPlayer" xml:space="preserve"><value>Erkannter Spieler: {0}. Analysiert werden nur dessen Züge, je nach Partie als Weiß oder Schwarz.</value></data>
@@ -599,4 +599,6 @@
   <data name="ChessComImportFailed" xml:space="preserve"><value>Partien konnten nicht von Chess.com heruntergeladen werden. Prüfe deine Verbindung und versuche es erneut.</value></data>
   <data name="MainWindowTitle" xml:space="preserve"><value>MoveMentor Chess</value></data>
   <data name="MainStopImport" xml:space="preserve"><value>Import stoppen</value></data>
+  <data name="ChessComImportAnalysisTarget" xml:space="preserve"><value>Chess.com-Spieler: {0}. Analysiert werden nur Partien, in denen dieses Konto eindeutig Weiß oder Schwarz zugeordnet ist.</value></data>
+  <data name="ChessComImportNoAnalysisMatch" xml:space="preserve"><value>In keiner importierten Partie lässt sich {0} eindeutig einer Seite zuordnen. Die Partien sind gespeichert, aber die Stapelanalyse für dieses Konto kann nicht starten.</value></data>
 </root>

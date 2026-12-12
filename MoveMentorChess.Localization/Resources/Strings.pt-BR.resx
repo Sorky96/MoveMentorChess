@@ -148,7 +148,7 @@
   <data name="MainDialogNoReplayableGames" xml:space="preserve"><value>Nenhuma partida reproduzível foi encontrada no arquivo PGN selecionado.</value></data>
   <data name="MainDialogLoadedGamesEngineUnavailable" xml:space="preserve"><value>{0} partidas carregadas. A engine de análise está indisponível, então a análise em lote não pode começar agora.</value></data>
   <data name="MainDialogAnalyzeImportedGamesTitle" xml:space="preserve"><value>Analisar partidas importadas?</value></data>
-  <data name="MainDialogLoadedGames" xml:space="preserve"><value>{0} partidas carregadas do arquivo PGN.</value></data>
+  <data name="MainDialogLoadedGames" xml:space="preserve"><value>{0} partidas carregadas.</value></data>
   <data name="MainDialogSkippedGames" xml:space="preserve"><value>{0} partidas ignoradas porque não puderam ser interpretadas ou reproduzidas.</value></data>
   <data name="MainDialogNoRecurringPlayer" xml:space="preserve"><value>Nenhum jogador recorrente foi detectado, então a análise usará o lado selecionado no momento.</value></data>
   <data name="MainDialogDetectedPlayer" xml:space="preserve"><value>Jogador detectado: {0}. Apenas os lances desse jogador serão analisados, como brancas ou pretas conforme cada partida.</value></data>
@@ -599,4 +599,6 @@
   <data name="ChessComImportFailed" xml:space="preserve"><value>Não foi possível baixar as partidas do Chess.com. Verifique a conexão e tente novamente.</value></data>
   <data name="MainWindowTitle" xml:space="preserve"><value>MoveMentor Chess</value></data>
   <data name="MainStopImport" xml:space="preserve"><value>Interromper importação</value></data>
+  <data name="ChessComImportAnalysisTarget" xml:space="preserve"><value>Jogador do Chess.com: {0}. Só serão analisadas as partidas em que for possível identificar esta conta como brancas ou pretas sem ambiguidade.</value></data>
+  <data name="ChessComImportNoAnalysisMatch" xml:space="preserve"><value>Não foi possível identificar {0} de forma inequívoca em nenhuma partida importada. As partidas foram salvas, mas não é possível iniciar a análise em lote desta conta.</value></data>
 </root>

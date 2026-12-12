@@ -124,7 +124,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        string? pgn;
+        ChessComImportWindow.DownloadResult? download;
         using (SocketsHttpHandler handler = new()
         {
             AllowAutoRedirect = false,
@@ -134,13 +134,14 @@ public partial class MainWindow : Window
         using (HttpClient httpClient = new(handler, disposeHandler: false))
         {
             ChessComImportWindow dialog = new(new ChessComArchiveClient(httpClient));
-            pgn = await dialog.ShowDialog<string?>(this);
+            download = await dialog.ShowDialog<ChessComImportWindow.DownloadResult?>(this);
         }
 
-        if (pgn is not null)
+        if (download is not null)
         {
-            PgnFileImportResult? result = await viewModel.ImportChessComPgnAsync(pgn);
-            await ShowBatchImportResultAsync(viewModel, result, Localizer.Text(LocalizedStrings.ChessComImportTitle));
+            PgnFileImportResult? result = await viewModel.ImportChessComPgnAsync(download.Pgn);
+            await ShowBatchImportResultAsync(
+                viewModel, result, Localizer.Text(LocalizedStrings.ChessComImportTitle), download.Username);
         }
     }
 
@@ -177,7 +178,8 @@ public partial class MainWindow : Window
         await ShowBatchImportResultAsync(viewModel, importResult, Localizer.Text(LocalizedStrings.MainDialogLoadPgnFile));
     }
 
-    private async Task ShowBatchImportResultAsync(MainWindowViewModel viewModel, PgnFileImportResult? importResult, string title)
+    private async Task ShowBatchImportResultAsync(
+        MainWindowViewModel viewModel, PgnFileImportResult? importResult, string title, string? archiveUsername = null)
     {
         if (importResult is null)
         {
@@ -203,19 +205,30 @@ public partial class MainWindow : Window
             return;
         }
 
-        string? primaryPlayer = MainWindowViewModel.DetectPrimaryPlayer(importResult.Games);
-        string analysisTargetText = string.IsNullOrWhiteSpace(primaryPlayer)
-            ? Localizer.Text(LocalizedStrings.MainDialogNoRecurringPlayer)
-            : Localizer.Format(LocalizedStrings.MainDialogDetectedPlayer, primaryPlayer);
+        string loadedText = Localizer.Format(LocalizedStrings.MainDialogLoadedGames, importResult.ImportedGames)
+            + skippedText + errorDetails;
+        if (archiveUsername is not null && !MainWindowViewModel.HasGamesForAnalysisPlayer(importResult.Games, archiveUsername))
+        {
+            await ShowInfoDialogAsync(title,
+                $"{loadedText}\n\n{Localizer.Format(LocalizedStrings.ChessComImportNoAnalysisMatch, archiveUsername)}");
+            return;
+        }
+
+        string? primaryPlayer = archiveUsername ?? MainWindowViewModel.DetectPrimaryPlayer(importResult.Games);
+        string analysisTargetText = archiveUsername is not null
+            ? Localizer.Format(LocalizedStrings.ChessComImportAnalysisTarget, archiveUsername)
+            : primaryPlayer is null
+                ? Localizer.Text(LocalizedStrings.MainDialogNoRecurringPlayer)
+                : Localizer.Format(LocalizedStrings.MainDialogDetectedPlayer, primaryPlayer);
         bool analyze = await ShowConfirmationDialogAsync(
             Localizer.Text(LocalizedStrings.MainDialogAnalyzeImportedGamesTitle),
-            $"{Localizer.Format(LocalizedStrings.MainDialogLoadedGames, importResult.ImportedGames)}{skippedText}{errorDetails}\n\n{analysisTargetText}\n\n{Localizer.Text(LocalizedStrings.MainDialogAnalyzeNow)}",
+            $"{loadedText}\n\n{analysisTargetText}\n\n{Localizer.Text(LocalizedStrings.MainDialogAnalyzeNow)}",
             Localizer.Text(LocalizedStrings.MainDialogAnalyze),
             Localizer.Text(LocalizedStrings.MainDialogLater));
 
         if (analyze)
         {
-            BulkPgnAnalysisResult analysisResult = await viewModel.AnalyzeImportedGamesAsync(importResult.Games);
+            BulkPgnAnalysisResult analysisResult = await viewModel.AnalyzeImportedGamesAsync(importResult.Games, archiveUsername);
             await ShowInfoDialogAsync(Localizer.Text(LocalizedStrings.MainDialogPgnAnalysisFinished), BuildBulkAnalysisSummary(analysisResult));
         }
     }

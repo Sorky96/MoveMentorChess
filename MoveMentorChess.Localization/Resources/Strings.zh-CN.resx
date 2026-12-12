@@ -149,7 +149,7 @@
   <data name="MainDialogNoReplayableGames" xml:space="preserve"><value>所选 PGN 文件中没有可复盘的对局。</value></data>
   <data name="MainDialogLoadedGamesEngineUnavailable" xml:space="preserve"><value>已加载 {0} 盘棋。分析引擎不可用，因此现在无法开始批量分析。</value></data>
   <data name="MainDialogAnalyzeImportedGamesTitle" xml:space="preserve"><value>分析导入的对局？</value></data>
-  <data name="MainDialogLoadedGames" xml:space="preserve"><value>已从 PGN 文件加载 {0} 盘棋。</value></data>
+  <data name="MainDialogLoadedGames" xml:space="preserve"><value>已加载 {0} 盘棋。</value></data>
   <data name="MainDialogSkippedGames" xml:space="preserve"><value>跳过了 {0} 盘无法解析或复盘的棋局。</value></data>
   <data name="MainDialogNoRecurringPlayer" xml:space="preserve"><value>未检测到重复出现的棋手，因此分析将使用当前选择的阵营。</value></data>
   <data name="MainDialogDetectedPlayer" xml:space="preserve"><value>检测到棋手：{0}。只会分析该棋手的走法，根据每盘棋分别作为白方或黑方。</value></data>
@@ -599,4 +599,6 @@
   <data name="ChessComImportFailed" xml:space="preserve"><value>无法从 Chess.com 下载对局。请检查网络连接，然后重试。</value></data>
   <data name="MainWindowTitle" xml:space="preserve"><value>MoveMentor Chess</value></data>
   <data name="MainStopImport" xml:space="preserve"><value>停止导入</value></data>
+  <data name="ChessComImportAnalysisTarget" xml:space="preserve"><value>Chess.com 棋手：{0}。仅分析能够明确识别该账号执白或执黑的对局。</value></data>
+  <data name="ChessComImportNoAnalysisMatch" xml:space="preserve"><value>无法在导入的任何对局中明确识别棋手 {0} 执白还是执黑。对局已保存，但无法为此账号开始批量分析。</value></data>
 </root>

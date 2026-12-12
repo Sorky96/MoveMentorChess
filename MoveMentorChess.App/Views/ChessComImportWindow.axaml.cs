@@ -10,6 +10,8 @@ namespace MoveMentorChess.App.Views;
 
 public partial class ChessComImportWindow : Window
 {
+    internal sealed record DownloadResult(string Username, string Pgn);
+
     private readonly ChessComArchiveClient archiveClient;
     private CancellationTokenSource? activeDownload;
     private bool closed;
@@ -76,7 +78,7 @@ public partial class ChessComImportWindow : Window
             }
             else
             {
-                Close(pgn);
+                Close(new DownloadResult(username, pgn));
             }
         }
         catch (OperationCanceledException)
